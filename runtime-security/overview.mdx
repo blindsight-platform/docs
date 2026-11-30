@@ -12,13 +12,30 @@ tier), and dangerous agent tool calls. It's wire‑compatible with the OpenAI,
 Anthropic, Gemini, Vertex, and Bedrock SDKs, so most apps integrate
 by changing one config value.
 
+## Pseudonymisation
+
+Personal data in a prompt does not have to reach the model. Set an App to
+**Pseudonymize and restore**, and each piece of personal data is replaced before
+the model sees it, then put back in the answer.
+
+- Names, email addresses and phone numbers become realistic stand-ins, such as
+  `Maria Keller`. Every other type becomes a numbered token, such as `<IBAN_1>`.
+- The same value always gets the same replacement, also across a conversation
+  when you send a `session_id`.
+- Restore is exact: the answer comes back with the real values, character for
+  character. The SDKs restore on your side; over plain HTTP, use `/scan/restore`.
+- The mapping is yours. It is in the response only, and Blindsight does not keep it.
+
+It works with the scan API and the SDKs. The reverse proxy masks personal data
+instead. See [Pseudonymisation and restore](/runtime-security/scan-api#pseudonymisation-and-restore).
+
 ## Three ways to integrate
 
 Pick the mode that matches your stack. They're not mutually
 exclusive: most deployments use the reverse proxy for chat traffic
-and the scan API for batch jobs and agent tool calls. The official
-`@blindsight/security` npm package wraps all three behind a typed
-client (a Python SDK is coming soon); see
+and the scan API for batch jobs and agent tool calls. The official SDKs,
+`@blindsight/security` on npm and `blindsight-security` on PyPI, wrap all three
+behind a typed client and restore pseudonymised values for you; see
 [SDK examples](/runtime-security/sdk-examples).
 
 | Mode               | Best for                                                | Code change                                        |
