@@ -6,7 +6,7 @@ description: "Package the Windows MSI and the macOS app yourself: silent install
 This page is for a team that packages and delivers the agent with its own tools:
 Intune, Configuration Manager, Group Policy, or any other software delivery tool
 that can run a command as `SYSTEM` and read an exit code. It describes desktop
-**2.2.1**.
+**3.0.0**, the next release.
 
 If you would rather have Blindsight build and assign the Intune app for you, see
 [Connect Intune](/endpoint/connect-intune). If you want a ready-made script, the
@@ -17,11 +17,11 @@ console's install kit holds `install.bat`, `uninstall.cmd` and a `README.txt`. S
 
 ### Before you package
 
-1. Download `Blindsight-2.2.1.msi` from **Downloads** in the console and check its
+1. Download `Blindsight-3.0.0.msi` from **Downloads** in the console and check its
    checksum against the one shown there:
 
    ```powershell
-   Get-FileHash .\Blindsight-2.2.1.msi -Algorithm SHA256
+   Get-FileHash .\Blindsight-3.0.0.msi -Algorithm SHA256
    ```
 
 2. Mint an enrollment token under **Endpoint → Configurations → Install**. Use one
@@ -38,7 +38,7 @@ console's install kit holds `install.bat`, `uninstall.cmd` and a `README.txt`. S
 | `ENROLL_TOKEN` | One of the two | The enrollment token on the command line. Hidden from the Windows Installer log, but visible to anything that can read the command line. |
 | `ENROLL_TOKEN_FILE` | One of the two | The path of a file that holds the token, so the token never appears on a command line. The installer reads at most 256 bytes from a regular file (never a link), seals the token with DPAPI, and deletes the file only when it sits under `C:\ProgramData\Blindsight\`. When both are given, the file wins. A file that is refused falls back to `ENROLL_TOKEN`. |
 | `WORKSPACE_ID` | No | Pins the machine to one workspace. Written to `HKLM\SOFTWARE\Blindsight\WorkspaceId`. A token from any other workspace is then refused on this machine. Ask Blindsight for your workspace ID. |
-| `GATEWAY` | No | From version 2.2.2. The [egress gateway](/endpoint/plan/gateway) address, `http://<gateway name>:3128`, with no user name, password or path. Written to `HKLM\SOFTWARE\Blindsight\GatewayURL`. Every call from the agent to Blindsight then goes only through the gateway. |
+| `GATEWAY` | No | The [egress gateway](/endpoint/plan/gateway) address, `http://<gateway name>:3128`, with no user name, password or path. Written to `HKLM\SOFTWARE\Blindsight\GatewayURL`. Every call from the agent to Blindsight then goes only through the gateway. |
 | `UNINSTALL_CODE` | Only to uninstall under **enforce** | See [Uninstall codes](/endpoint/uninstall#uninstall-codes). Never remembered and hidden from the log. |
 
 Every property is per machine. A value on the command line always wins. With no
@@ -50,13 +50,13 @@ properties never retargets a device.
 With the token in a file next to the MSI in your package:
 
 ```text
-msiexec /i "Blindsight-2.2.1.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token"
+msiexec /i "Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token"
 ```
 
 With the token on the command line:
 
 ```text
-msiexec /i "Blindsight-2.2.1.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN="<token>"
+msiexec /i "Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN="<token>"
 ```
 
 `%~dp0` is the folder of the script that runs the command. In a delivery tool
@@ -94,15 +94,15 @@ waits for the agent's answer and adds codes of its own:
 | Code | Meaning | What to do |
 | ---- | ------- | ---------- |
 | `7001` | The platform refused the enrollment token: expired, revoked, unknown, or from another workspace. | Mint a new token and rebuild the package. |
-| `7002` | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId`, so the token was refused. From version 2.2.2. | Correct the `WorkspaceId` on the machine, or use a token from that workspace. |
-| `7003` | An upgrade or repair could not apply the new token or workspace ID and kept the old one. From version 2.2.2. | Check the token and workspace ID, then run the upgrade or repair again. |
+| `7002` | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId`, so the token was refused. | Correct the `WorkspaceId` on the machine, or use a token from that workspace. |
+| `7003` | An upgrade or repair could not apply the new token or workspace ID and kept the old one. | Check the token and workspace ID, then run the upgrade or repair again. |
 
 The kit's script waits up to 120 seconds after `msiexec` returns. It exits `7001`
 in about 40 seconds when the token is refused, and exits at once when the device
 was already enrolled. An agent that has not answered in 120 seconds leaves the
 result at `0`. Any other `msiexec` failure passes straight through.
 
-**From desktop 2.2.2**, the agent gives you the same answer itself. After `msiexec`
+Desktop 3.0.0 gives you the same answer itself. After `msiexec`
 returns, run:
 
 ```text
@@ -114,7 +114,7 @@ the workspace pin or the device check refused it, `7003` when an upgrade or repa
 could not apply the new token or workspace ID and kept the old one, and `0` when the
 device enrolled or is still trying.
 
-**On desktop 2.2.1**, use the kit's `install.bat` (or the `install.cmd` in an Intune
+**On desktop 2.1.5**, use the kit's `install.bat` (or the `install.cmd` in an Intune
 package the console builds) rather than bare `msiexec`, so that a refused token
 reads as **Failed** in your tool and not as installed.
 
@@ -133,7 +133,7 @@ set "WAITING=1"
 if exist "%STATUS%" findstr /r /c:".state.: *.enrolled." "%STATUS%" >nul 2>&1 && set "WAITING="
 if defined WAITING del /f /q "%STATUS%" >nul 2>&1
 
-msiexec /i "%~dp0Blindsight-2.2.1.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token"
+msiexec /i "%~dp0Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token"
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="1618" del /f /q "%~dp0enroll.token" >nul 2>&1
 if not "%RC%"=="0" exit /b %RC%
@@ -159,7 +159,7 @@ version, so a rule that pins it reports "not detected" after the first update.
 
 | Rule | Value |
 | ---- | ----- |
-| File version | `C:\Program Files\Blindsight\BlindsightAgent.exe`, version **greater than or equal to** the version you packaged, for example `2.2.1`. An agent that updated itself still passes. A half-updated install reads as not installed, and a re-run repairs it. |
+| File version | `C:\Program Files\Blindsight\BlindsightAgent.exe`, version **greater than or equal to** the version you packaged, for example `3.0.0`. An agent that updated itself still passes. A half-updated install reads as not installed, and a re-run repairs it. |
 | Registry key | `HKEY_LOCAL_MACHINE\SOFTWARE\Classes\Installer\UpgradeCodes\EB2308B1879234F408A2A3011B6815F5` exists, in the 64-bit view. This is the packed form of the stable UpgradeCode `{1B8032BE-2978-4F43-802A-3A10B186515F}`. |
 
 Use a file or registry rule, not a detection script, where PowerShell runs only
@@ -199,7 +199,7 @@ follows the stable channel, where a build arrives only when Blindsight promotes 
 If the installed version is the one you packaged, uninstall with the same MSI:
 
 ```text
-msiexec /x "Blindsight-2.2.1.msi" /qn /norestart
+msiexec /x "Blindsight-3.0.0.msi" /qn /norestart
 ```
 
 If the agent may have updated itself, use the kit's `uninstall.cmd`, which finds
@@ -223,8 +223,8 @@ delivery tool's command line, where it is stored and logged.
 
 1. The `BlindsightDLP` service, and every agent process.
 2. The proxy settings, WinHTTP proxy, proxy and CA environment variables, browser
-   policies and firewall rules, put back from the snapshot taken at install. From
-   version 2.2.2, if the saved copy is lost, the proxy that WinHTTP or browser policy
+   policies and firewall rules, put back from the snapshot taken at install. If the
+   saved copy is lost, the proxy that WinHTTP or browser policy
    still name is restored. After an uninstall, check the machine's proxy and PAC
    settings, and let your own policy re-apply them if they differ.
 3. The machine's `Blindsight Root CA`, from the machine trust store, and its files.
@@ -236,8 +236,7 @@ delivery tool's command line, where it is stored and logged.
 8. The registry values Blindsight wrote in `HKLM\SOFTWARE\Blindsight`:
    `CloudBaseURL`, `SSOLoginBase`, a token left readable by an old version, the
    `Secrets` subkey with the sealed token, the uninstall mode mirror, and the
-   installer's markers. New in 2.2.1: earlier versions left the first of these
-   behind.
+   installer's markers. Desktop 2.1.5 leaves the first of these behind.
 9. The program files.
 
 About two minutes later, a one-time task checks for anything an interrupted
@@ -262,7 +261,7 @@ the result you want.
    silicon and `-x86_64.dmg` for Intel. Check the checksum shown on **Downloads**:
 
    ```bash
-   shasum -a 256 Blindsight-Mac-2.2.1-arm64.dmg
+   shasum -a 256 Blindsight-Mac-3.0.0-arm64.dmg
    ```
 
 2. Deliver `Blindsight Mac.app` to `/Applications` with your MDM. Scope each image
@@ -272,13 +271,13 @@ the result you want.
 4. Each person approves the inspection certificate once with their password or
    Touch ID. No profile can do this for them: each Mac creates its own certificate.
 
-**Enrolment without a sign-in.** With desktop 2.2.1, a Mac can also enrol by
+**Enrolment without a sign-in.** With desktop 3.0.0, a Mac can also enrol by
 itself from a **device** configuration profile in the `dev.blindsight` domain that
 carries `CloudBaseURL`, `EnrollmentToken` and `WorkspaceId`. When the console's
 macOS install kit includes `40-managed-config.mobileconfig`, that is the profile.
 Push it as a **device** profile: a user-level profile is not read for this. To send
 the Mac's calls through the [egress gateway](/endpoint/plan/gateway), add the key
-`GatewayURL` with the gateway address to the same profile (from version 2.2.2). Then,
+`GatewayURL` with the gateway address to the same profile. Then,
 as a root script step in your MDM after the app is delivered, run
 `install-guardian.sh`, supplied by Blindsight. It copies the app to a
 root-only folder, checks its signature and starts the root guardian, which reads

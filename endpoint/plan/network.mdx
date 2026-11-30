@@ -5,8 +5,7 @@ description: "Every host, port and protocol the endpoint agent and the console u
 
 This page lists every network flow of a deployment on the Blindsight cloud, so your
 network team can write firewall and proxy rules before the first device is
-installed. It describes desktop **2.2.1**; items marked "from desktop 2.2.2" need
-that later build. For where each flow sits, see the
+installed. It describes desktop **3.0.0**, the next release. For where each flow sits, see the
 [deployment diagrams](/endpoint/plan/architecture).
 
 ## Outbound flows
@@ -64,8 +63,8 @@ device token, the policy and the pause, revoke and uninstall decisions.
   against the roots in the **machine** certificate store, so a TLS-inspecting proxy
   whose root is in that store works. The heartbeat names the issuer that re-signs
   the traffic, and the device page shows it.
-- **macOS.** Exempt both hosts. From desktop 2.2.2, a re-signed connection works when
-  your administrator trusts the inspecting root on the Mac.
+- **macOS.** Exempt both hosts. A re-signed connection works when your administrator
+  trusts the inspecting root on the Mac.
 
 The agent does not pin certificates. Updates are protected separately: the update
 manifest carries an Ed25519 signature checked against a key built into the agent,
@@ -121,10 +120,8 @@ it changes anything, and sends the inspected AI traffic on through it:
 This is on by default, as **Inspect traffic through a company proxy** at
 **Endpoint → Policies → Default policy**, under **AI services**. See
 [Fleet rollout: Proxies](/endpoint/fleet-rollout#proxies) for what happens when it is
-off. From desktop 2.2.2, an uninstall puts back the proxy setting the machine had
-before, and if the saved copy is lost it restores the proxy that WinHTTP or browser
-policy still name. On earlier versions, check the machine's proxy and PAC settings
-after an uninstall, and let your own policy re-apply them if they differ.
+off. An uninstall puts back the proxy setting the machine had before, and if the
+saved copy is lost it restores the proxy that WinHTTP or browser policy still name.
 
 ### 2. The agent's own calls to Blindsight
 
@@ -137,9 +134,8 @@ in this order:
    WinHTTP, a fixed proxy with its bypass list, or a PAC file;
 3. otherwise WPAD.
 
-From desktop 2.2.2, a direct connection is always the last attempt, and only where
-your PAC file or WPAD answer allows it: when they name a proxy for a Blindsight host,
-that proxy is tried first. On desktop 2.2.1 with WPAD, a direct connection is tried
+A direct connection is always the last attempt, and only where your PAC file or WPAD
+answer allows it: when they name a proxy for a Blindsight host, that proxy is tried
 first.
 
 Proxy sign-in:
@@ -151,18 +147,14 @@ Proxy sign-in:
 | Any sign-in, for a proxy or PAC file set only in a person's own settings | The agent never signs in to it: the person can change it. |
 | Any sign-in, for a proxy found only by WPAD | The agent never signs in to it, because WPAD answers can be spoofed on the network, so the device does not enrol. Name the proxy, or set its PAC file, by Group Policy or your MDM. WPAD together with a named proxy works. |
 | Basic, with the credentials in a machine-wide `HTTPS_PROXY` set by an administrator, for example `http://svc-blindsight:password@proxy.example.internal:8080` | Works, alone or together with a PAC file or WPAD. |
-| Basic, without that `HTTPS_PROXY` | The device does not enrol: a PAC file carries no credentials. Set the `HTTPS_PROXY` above, or let the two Blindsight hosts through your proxy without sign-in. From desktop 2.2.2 the device reports that the proxy needs a sign-in, and how to fix it. |
+| Basic, without that `HTTPS_PROXY` | The device does not enrol: a PAC file carries no credentials. Set the `HTTPS_PROXY` above, or let the two Blindsight hosts through your proxy without sign-in. The device reports that the proxy needs a sign-in, and how to fix it. |
 
 A proxy that asks every connection to sign in also stops Windows' own background
 traffic that cannot answer it: network connectivity checks (`*.msftconnecttest.com`,
 `*.msftncsi.com`), certificate revocation checks and Defender's cloud lookups. Exempt those too, or the machine can
 look like it has an install problem when it does not.
 
-On desktop 2.2.0 and 2.2.1, two calls go direct even when a proxy is set: pausing
-protection from the device, and the connectivity check in a diagnostics report. From
-desktop 2.2.2 they follow the proxy too.
-
-**macOS, from desktop 2.2.2.** The agent's calls to Blindsight follow the Mac's
+**macOS.** The agent's calls to Blindsight follow the Mac's
 system proxy settings: a fixed proxy, a PAC file or WPAD, with a direct connection
 last. For a proxy named in the system settings or reached through a PAC file, the
 agent signs in silently with Kerberos. It never signs in to a proxy found only by
@@ -170,9 +162,10 @@ WPAD. With a TLS-inspecting proxy, it accepts a root your administrator trusts o
 Mac. The [egress gateway](/endpoint/plan/gateway) works through the `GatewayURL`
 setting.
 
-**macOS, desktop 2.2.1 and earlier.** The agent's calls to Blindsight do not follow the PAC file,
-WPAD or the company proxy, so each Mac needs a direct path on TCP 443 to the two
-Blindsight hosts.
+**Desktop 2.1.5, the current release.** On Windows the agent's calls follow the
+machine's proxy, except pausing protection and the diagnostics connectivity check,
+which go direct. On macOS they go direct, so each Mac needs a direct path on TCP 443
+to the two Blindsight hosts.
 
 ### One exit point
 
@@ -181,8 +174,8 @@ Two ways to make one exit point the only route to Blindsight:
 | | Your own proxy | The Blindsight egress gateway |
 | - | -------------- | ----------------------------- |
 | What it is | Your existing proxy, with a PAC rule for the two Blindsight hosts | A small pass-through proxy you run in your network. See [Egress gateway](/endpoint/plan/gateway). |
-| Windows | Desktop 2.2.0 and later | Desktop 2.2.0 and later with a PAC rule; 2.2.2 and later with the `GatewayURL` setting |
-| macOS | Desktop 2.2.2 and later | Desktop 2.2.2 and later with the `GatewayURL` setting |
+| Windows | Desktop 3.0.0 | Desktop 3.0.0, with a PAC rule or the `GatewayURL` setting |
+| macOS | Desktop 3.0.0 | Desktop 3.0.0, with the `GatewayURL` setting |
 | Can read the agent's traffic | Only if your proxy inspects TLS. Exempt the Blindsight hosts. | No. It never decrypts. |
 
 **With your own proxy:**
@@ -198,8 +191,7 @@ Two ways to make one exit point the only route to Blindsight:
 
 With a PAC rule, direct is the agent's last attempt, so a blocked direct path makes
 the agent use the proxy. If your proxy asks for Basic credentials, also set the
-machine-wide `HTTPS_PROXY` described above. On desktop 2.2.0 and 2.2.1, pausing protection from the device and the
-diagnostics connectivity check then fail; from 2.2.2 they work.
+machine-wide `HTTPS_PROXY` described above.
 
 **With the egress gateway:** see [Egress gateway](/endpoint/plan/gateway).
 

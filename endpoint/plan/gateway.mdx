@@ -37,7 +37,7 @@ how many bytes passed.
 | Runs as | A non-root user, with a read-only file system |
 | Inbound | TCP 3128 from your laptop networks; TCP 9090 from your admin or monitoring network |
 | Outbound | TCP 443 to the Blindsight hosts, directly or through your proxy |
-| Agents | Windows: desktop 2.2.0 or later with a PAC rule, or 2.2.2 or later with the gateway setting. macOS: desktop 2.2.2 or later with the gateway setting. |
+| Agents | Desktop 3.0.0, the next release. Windows: a PAC rule or the gateway setting. macOS: the gateway setting. Desktop 2.1.5 does not use the gateway. |
 
 ## Firewall rules
 
@@ -121,7 +121,7 @@ console does not need the gateway.
 There are two ways. Use the gateway setting where you can: it covers Windows and
 macOS, and every call goes through the gateway.
 
-### The gateway setting (Windows and macOS, desktop 2.2.2 and later)
+### The gateway setting (Windows and macOS)
 
 Set `GatewayURL` to `http://<gateway name>:3128`. Only an address is accepted: no
 user name, password or path.
@@ -146,7 +146,7 @@ When `GatewayURL` is set:
 An upgrade keeps the setting. An uninstall removes a `GatewayURL` the MSI wrote. A
 value your own tool wrote stays, as yours.
 
-### A PAC rule (Windows, desktop 2.2.0 and later)
+### A PAC rule (Windows)
 
 Windows agents follow the machine's PAC file for their calls to Blindsight, so a PAC
 rule is enough with no agent setting:
@@ -174,10 +174,6 @@ if (gw !== null) { return gw; }
 `http://<gateway>:9090/proxy.pac` is the same helper with a small
 `FindProxyForURL` around it, for a test machine with no PAC of its own. Do not use it
 as your company PAC: it sends everything else direct.
-
-On desktop 2.2.0 and 2.2.1 with a PAC rule only, pause protection and the
-connectivity check in a diagnostics report still go direct, so they fail once the
-direct path is blocked. Use the gateway setting to avoid that.
 
 <Warning>
   Do not point a machine-wide `HTTPS_PROXY`, or a fixed WinINET proxy, at the
@@ -222,8 +218,8 @@ do not.
   version and whether it is the current one, its health, and how many laptops it
   served in 24 hours.
 - The same page shows how many devices reach Blindsight through each gateway,
-  through another proxy, or directly. This needs an agent from desktop 2.2.2: a
-  device on an older agent is counted as **not reported yet**, never as 0.
+  through another proxy, or directly. This needs desktop 3.0.0: a device on
+  desktop 2.1.5 is counted as **not reported yet**, never as 0.
 - `GET /metrics` is Prometheus text: open and total tunnels by host and outcome,
   refusals by reason, bytes by host, connect time, distinct laptops in 24 hours, and
   whether the platform and your proxy are reachable.
