@@ -5,8 +5,7 @@ description: "Exactly what the endpoint agent sends off the device and what stay
 
 This page is for a data protection team writing a data protection impact
 assessment (DPIA). It lists what leaves a device, where it goes and for how long it
-is kept. It describes desktop **2.2.1** and the Blindsight cloud; items marked
-"from version 2.2.2" need that later desktop build. For the network
+is kept. It describes desktop **3.0.0**, the next release, and the Blindsight cloud. For the network
 side of the same flows, see [Network and firewall](/endpoint/plan/network). For a
 picture, see [Deployment diagrams](/endpoint/plan/architecture).
 
@@ -55,7 +54,7 @@ Discovery only applies to the whole workspace. Choosing watch only for some devi
 groups and protection for others in the same workspace is available from the next
 platform release.
 
-**With personal data recording (from version 2.2.2).** On top of watch only, a
+**With personal data recording (desktop 3.0.0).** On top of watch only, a
 device can look for the personal data types your workspace chose, on the device, and
 report the category and a count. Text and values never leave the device. Recording
 applies in a workspace where no AI service is blocked.
@@ -136,7 +135,7 @@ host and length. The Inspector itself sends Blindsight a heartbeat with counts a
 health, and downloads your signed policy.
 
 <Note>
-  **No desktop version, including 2.2.1, sends text to an Inspector.** For
+  **No desktop version sends text to an Inspector.** For
   endpoints, keep text off the Blindsight cloud by staying in watch only mode, or by
   running protect mode with prompt injection detection off.
 </Note>

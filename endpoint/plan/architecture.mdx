@@ -19,7 +19,7 @@ host inventory. With prompt injection
 detection on, the masked text also reaches the cloud scanner, which runs inside the
 platform.
 
-<Frame caption="The cloud option. Flow 2 follows your proxy on Windows, and on macOS from desktop 2.2.2.">
+<Frame caption="The cloud option. Flow 2 follows your proxy on Windows, and on macOS from desktop 3.0.0.">
   <img src="/images/deployment/cloud-option.svg" alt="Three tiers. Your devices run the Blindsight agent, which inspects AI traffic and sends it on to AI services, directly or through your proxy. The agent sends enrolment, policy, heartbeat and events to platform.blindsight.io and downloads signed updates from downloads.blindsight.io. Console users reach platform.blindsight.io. All flows are HTTPS on TCP 443." />
 </Frame>
 
@@ -43,7 +43,7 @@ Inspected AI traffic keeps its usual route. See [Egress gateway](/endpoint/plan/
 
 | Tier | Component | Runs where | Who runs it |
 | ---- | --------- | ---------- | ----------- |
-| 1 | Blindsight agent, pointed at the gateway by a PAC rule (Windows) or the `GatewayURL` setting (Windows and macOS, desktop 2.2.2 and later) | Each device | You deploy it |
+| 1 | Blindsight agent, pointed at the gateway by a PAC rule (Windows) or the `GatewayURL` setting (Windows and macOS, desktop 3.0.0) | Each device | You deploy it |
 | 2 | Egress gateway: Docker or Kubernetes, 0.25 vCPU, 256 MB RAM, no disk | Your network | You. Blindsight supplies the image. |
 | 2 | Your proxy (optional) and firewall | Your network | You |
 | 3 | Console, API, policy, cloud scanner | `platform.blindsight.io` | Blindsight |

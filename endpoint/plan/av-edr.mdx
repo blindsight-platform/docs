@@ -7,7 +7,7 @@ The agent does things an endpoint security product is right to look at: a
 `LocalSystem` service, a root certificate on each machine, local TLS termination, a
 virtual network adapter, and edits to proxy and browser policy settings. This page
 lists all of it, so you can allow exactly that and nothing wider. It describes
-desktop **2.2.1** on Windows, with a short section for macOS.
+desktop **3.0.0**, the next release, on Windows, with a short section for macOS.
 
 <Tip>
   Recommended order: allow the **publisher**, test on two devices with **no
@@ -148,8 +148,8 @@ These need no AV exclusion.
 
 ### MSI custom actions
 
-The 2.2.1 MSI authors **49 custom actions**: 46 start a process and 3 set a
-property or make a check with no process. All but one run deferred or on rollback,
+The MSI authors custom actions: most start a process, and a few set a property or
+make a check with no process. All but one run deferred or on rollback,
 not impersonated, so as `LocalSystem`. The one exception, `LaunchApp`, opens the
 window in the person's session at the end of an install. Two are test hooks that do
 nothing on a normal install.

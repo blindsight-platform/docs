@@ -527,10 +527,10 @@ minutes.
 
 On Windows, agent version 1.6.4 and later follows your proxy. Enrolment, sign-in,
 updates and prompt scans all use the proxy the machine is set to, and they trust
-the Windows certificate store. On 2.2.0 and 2.2.1, pause protection and the
-connectivity check in a diagnostics report still go direct; from 2.2.2 they follow the
-proxy too. On macOS, from desktop 2.2.2, the agent's own calls follow the Mac's system proxy;
-on 2.2.1 they go direct, so a Mac on 2.2.1 needs a direct path. See
+the Windows certificate store. On desktop 2.1.5, pause protection and the
+connectivity check in a diagnostics report still go direct; desktop 3.0.0 sends them
+through the proxy too. On macOS, desktop 3.0.0 follows the Mac's system proxy;
+on 2.1.5 the agent's own calls go direct, so a Mac on 2.1.5 needs a direct path. See
 [Network and firewall](/endpoint/plan/network#proxies). Static proxy, PAC file and WPAD
 auto-detect all work. Agent version 1.6.3 and earlier connect directly for
 enrolment, sign-in, updates and the uninstall check, so a device on 1.6.3 needs
@@ -589,9 +589,9 @@ and names the issuer. A device whose AI sites are sent around Blindsight by a
 company proxy, or are re-signed by an issuer nobody trusts, reads as not
 inspected, with the reason and what to do.
 
-From desktop 2.2.2, an uninstall puts back the proxy setting the machine had before,
+From desktop 3.0.0, an uninstall puts back the proxy setting the machine had before,
 and if the saved copy is lost it restores the proxy that WinHTTP or browser policy
-still name. On earlier versions, check the machine's proxy and PAC settings after an
+still name. On desktop 2.1.5, check the machine's proxy and PAC settings after an
 uninstall, and let your own policy re-apply them if they differ.
 
 **A failed enrolment.** A device that cannot enrol can be left with a machine
@@ -715,7 +715,7 @@ without a Gatekeeper prompt.
 Push the disk image, or the app from it, with Jamf, Kandji or Intune, or
 let employees take it from the console's Downloads page. A Mac enrols when
 the person signs in with their work account, which also binds their
-identity, or, from desktop 2.2.1, from a device configuration profile that
+identity, or, from desktop 3.0.0, from a device configuration profile that
 carries an enrollment token. See
 [Packaging and silent install](/endpoint/plan/silent-install#macos). The
 person then approves the inspection certificate and the protection service
