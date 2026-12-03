@@ -444,6 +444,45 @@ event is recorded as **Not inspected** with the file's name, type and
 size and no content. The reason is `IMAGE_NOT_INSPECTED` for an image
 and `EMBEDDED_FILE_NOT_INSPECTED` for the rest.
 
+### Why a row says Not scanned
+
+A row recorded as **Not inspected** carries a reason code, and the console and every export say what that reason means in one short sentence. The sentence names the cause only. Whether the request was let through or stopped is the verdict on the same row.
+
+"The firewall was unavailable" is shown only when the device could not reach the platform or the platform answered with a server error (HTTP 5xx). Every other cause reads as itself. A reason code this version does not describe reads "Not scanned: the reason is not one this console describes", and a row with no reason reads "Not scanned: no reason was recorded".
+
+| Sentence after "Not scanned:" | Reason codes |
+| --- | --- |
+| The workspace's scan allowance was used up | `PLATFORM_REFUSED_402` |
+| This workspace is not licensed for scanning | `PLATFORM_REFUSED_403` |
+| The device went over its scan rate limit | `PLATFORM_REFUSED_429`, `RATE_LIMITED` |
+| The platform did not accept this device's credentials | `DEVICE_UNAUTHORIZED` |
+| The device was waiting after its credentials were refused | `DEVICE_AUTH_COOLOFF` |
+| This workspace has no Runtime Security licence to scan against | `SCAN_NOT_PROVISIONED` |
+| Protection was paused on this device | `PROTECTION_PAUSED` |
+| The firewall was unavailable | `FIREWALL_UNAVAILABLE`, `SCANNER_UNAVAILABLE`, `SCAN_UNAVAILABLE`, `UNREACHABLE` |
+| The device was busy | `SCAN_QUEUE_FULL`, `SCAN_SLOT_BUSY`, `SCAN_POOL_UNAVAILABLE` |
+| The device was pausing scans after recent ones were refused or failed | `SCANNER_BACKING_OFF`, `BREAKER_OPEN` |
+| The scan took too long | `SCAN_TIMED_OUT`, `TIMEOUT_ERROR`, `FILE_SCAN_TIMED_OUT` |
+| The scan failed on the device | `SCAN_FAILED` |
+| It was too large to scan | `SCAN_TEXT_TOO_LARGE`, `FILE_TEXT_TOO_LARGE`, `FILE_TOO_LARGE_TO_INSPECT`, `FILE_TOO_LARGE_FORWARDED` |
+| The device could not read this request | `PROMPT_FIELDS_CUT`, `UNREADABLE_BODY`, `MESSAGE_NOT_READABLE` |
+| The device could not read this reply | `UNREADABLE_REPLY` |
+| This is not a kind of request the device reads | `RPC_NOT_LISTED`, `RPC_NOT_LISTED_VOLUME` |
+| Images are not inspected | `IMAGE_NOT_INSPECTED` |
+| A file inside the request was not inspected | `EMBEDDED_FILE_NOT_INSPECTED` |
+| The PDF has no text to read | `PDF_NO_TEXT_LAYER` |
+| The file has no text to read | `FILE_NO_TEXT` |
+| The device could not read this file | `FILE_PARSE_ERROR`, `FILE_DECODE_ERROR`, `FILE_SCAN_ERROR`, `IMAGE_READER_NOT_READY` |
+| The app did not accept the device's secure connection, so it could not be read | `TLS_CLIENT_REJECTED`, `TLS_CLIENT_HUNG_UP` |
+| A proxy asked for a sign-in the device could not give | `PROXY_AUTH_REQUIRED` |
+| The injection check failed and the pattern checks still ran (this one reads "Not fully scanned") | `CLASSIFIER_ERROR` |
+| The device could not reach the workspace's Inspector | `INSPECTOR_UNREACHABLE` |
+| The Inspector's verdict did not arrive with this request | `INSPECTOR_RECEIPT_MISSING` |
+| The Inspector's verdict could not be trusted | `INSPECTOR_RECEIPT_INVALID` |
+| The Inspector's verdict had already been used for an earlier request | `INSPECTOR_RECEIPT_REPLAYED` |
+
+Codes are compared without case, underscores or dashes, so `PLATFORM_REFUSED_402` and `PlatformRefused402` are the same reason. Other HTTP 5xx answers read as the firewall being unavailable, and any other HTTP 4xx answer reads "the platform declined to scan this request".
+
 ## Device-scoped rules
 
 A person can carry detection rules that apply to **their machine
