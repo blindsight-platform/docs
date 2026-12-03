@@ -32,7 +32,7 @@ how many bytes passed.
 
 | | |
 | - | - |
-| Host | Linux with Docker 24 or later, Podman 4.4 or later (RHEL 9), or Kubernetes 1.27 or later (OpenShift 4 included), 64-bit x86 |
+| Host | Linux with Docker 24 or later, Podman 4.4 or later (RHEL 9; tested on 4.4, 4.9 and 5.x), or Kubernetes 1.27 or later (OpenShift 4 included), 64-bit x86 |
 | Size | 0.25 vCPU, 256 MB RAM, no disk. One copy serves far more than a pilot. Measured: no CPU and about 26 MB when idle; 50 open tunnels and a burst of 500 new ones stayed under 31 MB and about 0.2 vCPU. A hard limit of 0.25 vCPU slows a burst and drops nothing; 0.5 leaves room for a day when many laptops update. |
 | Runs as | A non-root user (10001), or any user ID in group 0 as OpenShift assigns it. Read-only file system, all capabilities dropped, no port below 1024. |
 | Inbound | TCP 3128 from your laptop and VDI networks; TCP 9090 from your admin or monitoring network. Nothing else listens. |
@@ -106,9 +106,13 @@ console does not need the gateway.
     ```
 
     On RHEL 9 with rootless Podman, run it as a systemd user service. Create a
-    service user, enable lingering so the service starts at boot, and put this file
-    at `~/.config/containers/systemd/blindsight-gateway.container` for that user, with
-    your settings in `~/blindsight-gateway/gateway.env`:
+    service user named `blindsight-gw`, enable lingering so the service starts at boot,
+    and put this file at `/home/blindsight-gw/.config/containers/systemd/blindsight-gateway.container`,
+    with your settings in `/home/blindsight-gw/blindsight-gateway/gateway.env`. The
+    path in `EnvironmentFile=` is absolute because Podman 4.4 does not expand `%h`;
+    if you use another user name, change that line to its home. Install `passt` first
+    (`sudo dnf install -y passt`): the unit uses `Network=pasta` and fails with exit
+    status 127 without it.
 
     ```ini
     [Unit]
@@ -119,7 +123,7 @@ console does not need the gateway.
     [Container]
     Image=localhost/blindsight-gateway:1.0.0
     ContainerName=blindsight-gateway
-    EnvironmentFile=%h/blindsight-gateway/gateway.env
+    EnvironmentFile=/home/blindsight-gw/blindsight-gateway/gateway.env
     PublishPort=3128:3128
     PublishPort=9090:9090
     Network=pasta
@@ -137,21 +141,29 @@ console does not need the gateway.
     ```
 
     ```bash
-    sudo loginctl enable-linger <service user>
-    sudo firewall-cmd --permanent --add-port=3128/tcp --add-port=9090/tcp && sudo firewall-cmd --reload
+    sudo dnf install -y passt
+    sudo loginctl enable-linger blindsight-gw
+    sudo firewall-cmd --permanent --add-port=3128/tcp --add-port=9090/tcp && sudo firewall-cmd --reload   # only if firewalld is running (systemctl is-active firewalld)
     systemctl --user daemon-reload && systemctl --user start blindsight-gateway.service
     podman healthcheck run blindsight-gateway
     ```
 
     `Network=pasta` keeps each laptop's real address, which `GATEWAY_CLIENT_CIDRS`,
     the per-address limit and the log all depend on. The older rootless default,
-    slirp4netns, shows every laptop as `10.0.2.100`. Podman 5 uses pasta by default;
-    on Podman 4.x install `passt`, or use `Network=host` and drop the two
-    `PublishPort` lines. A rootless container cannot take a CPU limit on RHEL 9 until
+    slirp4netns, shows every laptop as `10.0.2.100`, and a narrow `GATEWAY_CLIENT_CIDRS`
+    then refuses everyone. Podman 5 uses pasta by default; on Podman 4.x install `passt`.
+    Without `passt`, use `Network=slirp4netns:port_handler=slirp4netns` (keep the two
+    `PublishPort` lines) or `Network=host` (delete them). Never use plain
+    `Network=slirp4netns` or leave the line out on Podman 4. A rootless container cannot take a CPU limit on RHEL 9 until
     the cpu controller is delegated to users (a `Delegate=cpu cpuset io memory pids`
     drop-in for `user@.service`); a memory limit works as it is. A check from the host
     itself reaches the gateway as the host's own address, so add that address to
     `GATEWAY_ADMIN_CIDRS`, or use `podman healthcheck run`.
+
+    Logs: `podman logs blindsight-gateway` works on Podman 4.9 and 5. On Podman 4.4 it
+    reports "passthrough log driver"; read the journal as an administrator instead:
+    `sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service -n 50 --no-pager`.
+    The same command shows why the unit failed to start.
 
     For Kubernetes, the reference manifest `kubernetes/gateway.yaml` runs two copies
     on two nodes, with restricted pod security, a disruption budget, a network
@@ -354,8 +366,9 @@ A wrong value stops the start with a message that names the variable.
 
 | You see | Likely cause |
 | ------- | ------------ |
+| The service fails with `status=127` | `Network=pasta` without the `passt` package. Run `sudo dnf install -y passt`. |
 | `403 Forbidden` on port 9090 | The asking address is not in `GATEWAY_ADMIN_CIDRS`. The default allows the gateway host only. |
-| Every laptop shows as `10.0.2.100` in the log | Rootless Podman 4.x with slirp4netns. Use `Network=pasta` or `Network=host`. |
+| Every laptop shows as `10.0.2.100` in the log | Rootless Podman 4.x with slirp4netns. Use `Network=pasta` (needs `passt`), `Network=slirp4netns:port_handler=slirp4netns` or `Network=host`. |
 | `403 client_not_allowed` | The laptop's address is outside `GATEWAY_CLIENT_CIDRS`, or a load balancer hides it. |
 | `403 not_allowed_host` | The laptop asked for a host that is not on the list. Check that your PAC sends only the Blindsight hosts to the gateway. |
 | `403 private_target` | A Blindsight name resolved to a private address: split-horizon DNS or a DNS filter on the gateway host. |
