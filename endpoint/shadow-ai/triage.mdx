@@ -326,7 +326,7 @@ vetted, without breaking anybody's day while you decide.
   </Step>
 
   <Step title="Start with the unknown hosts">
-    Expand each row and read **Why this ranking**. Resolve the
+    Expand each row and read **Why this risk**. Resolve the
     hostname: is it an internal gateway, a new vendor, or something
     nobody can account for?
   </Step>
@@ -423,7 +423,9 @@ not judged) and `prompts_per_person_day`. A counts-only workspace has the same p
 `exposure_level` and `exposure_reasons` are kept in place for one release as aliases that
 hold the same values as `risk_level` and `risk_reasons`, so scripts that read by position
 keep working and the two can no longer disagree. `risk_reasons` is the reason texts with
-their points ("+15 Data stored outside ...") joined by ` | `. `vendor_region` is the vendor's
+their points last ("Hosted in US (...): outside Switzerland and the EEA (+15)"), joined by
+` | `, so a cell never opens with a plus or minus sign. A Not assessed row has an empty
+`risk_score`. `vendor_region` is the vendor's
 free text as published and is not used in the score.
 
 **SIEM.** A new-service alert carries `riskLevel`, `riskScore` (left out when the service is
