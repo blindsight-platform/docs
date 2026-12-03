@@ -319,8 +319,8 @@ gateway answers:
   device as before.
 - Calls to Blindsight wait and retry: the heartbeat, policy updates, events, update
   downloads and pause. The console shows the device as offline after five
-  minutes of silence. The device reports again within one heartbeat of the gateway returning, with
-  no restart.
+  minutes of silence. When the gateway returns, the device picks up policy within about a minute and
+  reports again within a few minutes, with no restart.
 - Cloud scans of text, when your workspace sends text to be checked, also travel
   through the gateway. While it is down they follow the fail mode your policy states
   (see [Policies](/endpoint/policies)): **Send anyway** lets the request continue and
