@@ -381,5 +381,10 @@ own code.
     last day you collected, paging with `limit` and `offset`. Skip
     events whose `uuid` you already have, and push the rest to your
     SIEM with the `uuid` so cross‑system queries can join on it.
+
+    Alerts about AI services found by Endpoint discovery reach your SIEM through
+    [Syslog export](/endpoint/syslog-export#new-ai-service-alert-fields). They carry
+    `riskLevel` (`high`, `medium`, `low`, `not_assessed` or `not_ai`), `riskScore` (omitted
+    when the service is not scored), `riskModel`, `riskCompleteness` and `usageIntensity`.
   </Accordion>
 </AccordionGroup>

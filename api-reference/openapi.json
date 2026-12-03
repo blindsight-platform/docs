@@ -16637,6 +16637,28 @@
         }
       }
     },
+    "/api/runtime-security/discovery/exposure-summary": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "summary": "Exposure Summary",
+        "operationId": "exposure_summary_api_runtime_security_discovery_exposure_summary_get",
+        "description": "The How exposed are we figures of the console Overview.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExposureSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runtime-security/discovery/catalog": {
       "get": {
         "tags": [
@@ -39937,6 +39959,207 @@
         "type": "object",
         "title": "ExportTemplateUpdate"
       },
+      "ExposureSummary": {
+        "type": "object",
+        "description": "How exposed the organisation is, from the same risk of every service.",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts_from": {
+            "type": "string",
+            "enum": [
+              "live",
+              "weekly"
+            ]
+          },
+          "window_days": {
+            "type": "integer",
+            "example": 7
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "not_known"
+            ]
+          },
+          "min_sample": {
+            "type": "integer",
+            "example": 10
+          },
+          "share": {
+            "type": "object",
+            "description": "Share of personal-data prompts that reached a High or Not assessed service, last 7 days against the 7 before. Not enough data below the sample, never 0%.",
+            "properties": {
+              "enough": {
+                "type": "boolean"
+              },
+              "current": {
+                "type": "object",
+                "properties": {
+                  "prompts": {
+                    "type": "integer"
+                  },
+                  "to_risky": {
+                    "type": "integer"
+                  },
+                  "percent": {
+                    "type": "integer",
+                    "nullable": true
+                  }
+                }
+              },
+              "previous": {
+                "type": "object",
+                "properties": {
+                  "prompts": {
+                    "type": "integer"
+                  },
+                  "to_risky": {
+                    "type": "integer"
+                  },
+                  "percent": {
+                    "type": "integer",
+                    "nullable": true
+                  }
+                }
+              },
+              "trend": {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down",
+                  "no_change",
+                  "not_enough_data"
+                ]
+              }
+            }
+          },
+          "services_by_level": {
+            "type": "object",
+            "properties": {
+              "high": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              },
+              "not_assessed": {
+                "type": "integer"
+              }
+            }
+          },
+          "high_sensitivity_unapproved": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "services": {
+                "type": "integer"
+              },
+              "prompts": {
+                "type": "integer"
+              }
+            }
+          },
+          "top_services": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "string"
+                },
+                "level": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "integer",
+                  "nullable": true
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "weighted": {
+                  "type": "integer"
+                },
+                "prompts": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tier": {
+                  "type": "string",
+                  "enum": [
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "prompts": {
+                  "type": "integer"
+                },
+                "by_level": {
+                  "type": "object",
+                  "properties": {
+                    "high": {
+                      "type": "integer"
+                    },
+                    "medium": {
+                      "type": "integer"
+                    },
+                    "low": {
+                      "type": "integer"
+                    },
+                    "not_assessed": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "people": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "counts",
+                  "fewer_than_floor",
+                  "not_known"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "nullable": true
+              },
+              "share_percent": {
+                "type": "integer",
+                "nullable": true
+              }
+            },
+            "description": "Counts only, never names."
+          }
+        }
+      },
       "FileSample": {
         "properties": {
           "name": {
@@ -50665,6 +50888,240 @@
         },
         "type": "object",
         "title": "SecuritySettingsUpdate"
+      },
+      "ServiceRisk": {
+        "type": "object",
+        "description": "The one risk of an AI service (model 2): the sum of named points, clipped at 100, then at most one floor and one cap.",
+        "properties": {
+          "model": {
+            "type": "string",
+            "example": "2"
+          },
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "not_assessed",
+              "not_ai"
+            ]
+          },
+          "score": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Null for not_assessed and not_ai, never 0."
+          },
+          "tier": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "enum": [
+                  "consumer",
+                  "business",
+                  "enterprise",
+                  "api"
+                ]
+              },
+              "set_by_workspace": {
+                "type": "boolean"
+              }
+            },
+            "description": "The plan the vendor facts are about. Not set reads the strictest plan, shown as consumer."
+          },
+          "data_region": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  "ch",
+                  "eea",
+                  "us",
+                  "other"
+                ]
+              },
+              "set_by_workspace": {
+                "type": "boolean"
+              }
+            },
+            "description": "The region the workspace chose for its data at this service. Null is not set; the strictest region the vendor allows is read."
+          },
+          "completeness": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "integer"
+              },
+              "of": {
+                "type": "integer",
+                "example": 3
+              }
+            },
+            "description": "How many of the three core facts (training, where data is stored, business plan with a data processing agreement) are known."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceRiskReason"
+            }
+          },
+          "not_known": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fact": {
+                  "type": "string",
+                  "enum": [
+                    "training",
+                    "residency",
+                    "dpa",
+                    "personal_data",
+                    "incidents",
+                    "capabilities",
+                    "reach",
+                    "usage_intensity"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "not_reviewed",
+                    "no_fact_for_tier",
+                    "stale",
+                    "not_inspected",
+                    "not_released"
+                  ]
+                },
+                "fix": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "known_points": {
+            "type": "integer",
+            "description": "The points known so far; orders Not assessed services."
+          },
+          "behaviour": {
+            "type": "object",
+            "properties": {
+              "prompts_refused_30d": {
+                "type": "integer",
+                "nullable": true
+              }
+            },
+            "description": "Shown, not scored."
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "band": {
+                "type": "string",
+                "enum": [
+                  "light",
+                  "regular",
+                  "heavy",
+                  "not_enough",
+                  "not_known"
+                ]
+              },
+              "prompts_per_person_day": {
+                "type": "number",
+                "nullable": true
+              },
+              "person_days": {
+                "type": "integer",
+                "nullable": true
+              }
+            }
+          },
+          "summary": {
+            "type": "string",
+            "description": "Present for not_assessed: which core facts are not known."
+          }
+        },
+        "required": [
+          "model",
+          "computed_at",
+          "level",
+          "score",
+          "reasons"
+        ]
+      },
+      "ServiceRiskReason": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": [
+              "workspace",
+              "decision",
+              "identity",
+              "vendor",
+              "control"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "description": "Negative on a cap line. The points of all lines add up to the score."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "points",
+              "info",
+              "floor",
+              "cap"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "vendor",
+              "workspace_setting"
+            ]
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "consumer",
+              "business",
+              "enterprise",
+              "api"
+            ]
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "checked_on": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "group",
+          "text",
+          "points",
+          "kind",
+          "source"
+        ]
       },
       "SessionAuditItem": {
         "properties": {

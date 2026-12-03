@@ -213,8 +213,9 @@ redirect targets of a vendor's website.
 
 <Note>
   The heuristic is a net, not a verdict. A candidate means "worth a
-  look", which is exactly why unknown hosts rank as high risk in the
-  worklist until somebody decides.
+  look". A candidate adds 20 points to its risk, so it climbs the
+  worklist, while an unrecognised host with nothing known about it reads
+  **Not assessed** until its points or its facts say more.
 </Note>
 
 ## What a discovery record contains
@@ -244,7 +245,7 @@ credentials. Discovery cannot see them, because nothing is decrypted.
     appears with status `new`, shown as **Needs review**.
   </Step>
   <Step title="Ranked">
-    Risk is derived from recognition, capability, and exposure, so the
+    Each service gets one risk, from named points for what is sent, who uses it, your decision and the vendor's facts for your plan, so the
     worklist orders itself. See [Triage and governance](/endpoint/shadow-ai/triage).
   </Step>
   <Step title="Protected, optionally">

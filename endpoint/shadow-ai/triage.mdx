@@ -21,7 +21,8 @@ there is some. See [what is kept out of the inventory](/endpoint/shadow-ai/overv
 | ---------------- | --------------------------------------------------------------------------- |
 | **AI services**  | Distinct services in scope, with how many are new in the last 7 days.       |
 | **Needs review** | Services with no decision recorded. This is your backlog.                    |
-| **High risk**    | Unsanctioned services the risk model ranks high.                             |
+| **High risk**    | Unsanctioned services with risk High (70 or more).                           |
+| **Not assessed** | Services whose risk cannot be judged because a core vendor fact is not known. |
 | **Governed**     | Share of services that have any decision: sanctioned, blocked, or managed.  |
 
 ### Filters
@@ -45,36 +46,182 @@ Chips only appear when they can match something, so an empty
 | Column       | What it shows                                                                    |
 | ------------ | --------------------------------------------------------------------------------- |
 | **Service**  | The hostname, with the provider slug underneath.                                  |
-| **Category** | **Known AI**, **Unknown host**, or **Managed**. Suffixed `· workflow` for automation platforms. |
-| **Risk**     | High / Medium / Low, or `—` for a service that already has a decision.            |
+| **Category** | **Known AI**, **Looks like AI**, **Unrecognised**, or **Managed**. Suffixed `· workflow` for automation platforms. |
+| **Risk**     | Level word and score ("Medium 50"), or **Not assessed** with no number. Decided services show their own risk. |
 | **Decision** | Needs review · Sanctioned · Blocked · Managed.                                     |
 | **Devices**  | Distinct devices that reached it.                                                  |
 | **Activity** | Cumulative observed connections.                                                   |
 | **Last seen**| Time since the most recent observation.                                            |
 
 Click any row to expand it. The detail strip shows **Why this
-ranking** (the reasons behind the risk level), exact first and last
+risk** (every reason with its points), exact first and last
 seen timestamps, and the three action buttons.
 
 ## How risk is ranked
 
-Risk is derived from signals the inventory already carries. There is
-no hidden score and no model: recognition, capability, and exposure.
+Every service has one **risk**: a score from 0 to 100 and a level. It is the sum of
+named points, clipped at 100, then at most one floor and one cap, each shown as a line of
+its own. Every point is a visible reason with its source, and the lines add up to the
+score. Nothing is added silently. The score is recomputed on every read, with the model
+version (`model 2`) and the time it was computed shown beside it.
 
-| Signal                                   | Effect   | Reason shown                                            |
-| ---------------------------------------- | -------- | -------------------------------------------------------- |
-| Known AI, not sanctioned                 | Medium   | "Known AI, not sanctioned"                                |
-| Impersonates a known AI brand            | **High** | "Impersonates ChatGPT: the real service is chatgpt.com"   |
-| Not in the catalog (**Unknown host**)    | **High** | "Unrecognised host: not in the AI catalog"                |
-| Workflow automation platform             | **High** | "Automation platform: can move data between systems"      |
-| Seen on 5 or more devices                | **High** | "Broad exposure: seen on N devices"                       |
-| Seen on 2 to 4 devices                   | Medium   | "Seen on N devices"                                       |
+| Level | Score | Meaning |
+| ----- | ----- | ------- |
+| **High** | 70 to 100 | |
+| **Medium** | 40 to 69 | |
+| **Low** | 0 to 39 | Every core vendor fact is known and fresh, or the service is blocked. A blocked service whose vendor facts are not known reads **Low (blocked)** with no score, and still lists what is not known. |
+| **Not assessed** | none | Under 40 points, with a core fact missing. Never shown as Low, never as a number. |
+| **Not AI** | none | Well-known infrastructure, listed for audit and never scored. |
 
-Unknown hosts rank high because nobody has verified where the data
-goes. Workflow platforms rank high because an AI step inside an
-automation can relay records between systems without a human in the
-loop. Device spread ranks high because a tool on twenty laptops is a
-policy problem, not an individual one.
+**A missing fact never makes a service look safe.** The three core facts are whether the
+vendor trains on what is sent, where the data is stored, and whether a business plan with a
+data processing agreement exists. Low needs all three known and no older than 180 days.
+With fewer, a sum under 40 reads **Not assessed**, and a sum of 40 or more reads Medium or
+High with "2 of 3 facts known" beside it: the known risk is a minimum. The reason under a
+Not assessed service lists what is not known and what would fix it (set your plan, or
+not reviewed yet).
+
+### The points
+
+| Group | Reason | Points |
+| ----- | ------ | ------ |
+| In your workspace (30 days) | Personal data reached it, most sensitive kind: high-sensitivity 1 to 4 prompts / 5 or more | 20 / 30 |
+| | Medium-sensitivity data, 1 to 4 / 5 or more | 15 / 25 |
+| | Low-sensitivity data, 1 to 4 / 5 or more | 5 / 10 |
+| | Reach: 1 to 9 people (or fewer than 5) / 10 to 49 / 50 or more | 5 / 10 / 15 |
+| | Usage intensity: light / regular / heavy | 0 / 5 / 10 |
+| Your decision | Not decided yet: anyone can use it | 10 |
+| Identity | Looks like AI and is in no catalogue | 20 |
+| | Automation platform: can move data between systems | 15 |
+| | Domain registered recently / certificate issued recently (undecided only) | 10 / 5 |
+| Vendor facts for your plan | Trains on what is sent: yes / unless the account opts out / no | 20 / 10 / 0 |
+| | Data stored outside the places your hosting rule allows (or outside Switzerland and the EEA when no rule is set) | 15 |
+| | No business plan with a data processing agreement found for this vendor, or your plan is Consumer (once) | 10 |
+| | Public incident in the last 24 months | 5 |
+| | File upload, plugins, code and terminal access: "yes", each | 5 |
+
+Refused prompts add nothing: a refused prompt did not reach the service, so it is shown as
+behaviour ("12 prompts refused in 30 days, not part of the risk"). Personal data counts
+only for prompts that reached the service as sent, never for redacted or refused ones. The
+vendor's own recommended posture and the lifetime connection counter are not scored.
+
+**Sensitivity.** Personal data is weighted by the most sensitive kind that reached the
+service in 30 days. **High** is financial data (IBAN, card and account numbers), identity
+documents and national or tax IDs, health data and credentials. **Medium** is contact
+details, people's names and dates of birth. **Low** is the rest (places, organisations,
+ages, network addresses, company numbers). The reason names the kinds, never the values:
+"IBANs and card numbers reached it in 6 prompts (30 days, your workspace)". A kind is named
+only when at least 5 different people sent it; below that the reason says "High-sensitivity
+personal data".
+
+**Usage intensity.** Prompts that reached the service (allowed, flagged or redacted, not
+refused) in 30 days, divided by the active person-days (a person on a day they used it,
+counted once per service across its subdomains). Under 5 prompts a day per active person is
+light, 5 to 19 regular, 20 or more heavy. Under 3 active person-days the reason reads "not
+enough use to judge" with 0 points, and it is not a missing core fact. Automated background
+requests and telemetry are not counted; a file a person uploaded is. In a workspace that
+shows counts only, intensity is Not known. With fewer than 5 people behind it the reason
+gives the band and no figure.
+
+### Floors and caps
+
+Applied in this order, each as a named line:
+
+1. **Not AI**: not scored.
+2. **Lookalike** of a known service, not blocked: at least 70. A site marked "not a lookalike" is scored as an ordinary service.
+3. **Blocked**: at most 39, and always Low, even with facts unknown, because nothing reaches it.
+4. **Inspected** (protected, managed, or promoted; not a lookalike): at most 69, because personal data is pseudonymised before it leaves.
+
+An approved service shows an "Approved by your workspace" line with 0 points. Approval
+does not make a service Low: it keeps the risk of what it is and what it is sent.
+
+### Your plan
+
+Vendor facts differ by plan, so each service has a **Your plan** setting (Consumer, Business
+or team, Enterprise, API) next to materiality and owner. Facts are read only for that plan.
+A fact that exists only for other plans is Not known ("No reviewed fact for the Enterprise
+plan"), never borrowed. With no plan set the strictest reading is used and every reason
+names the plan it is about ("Consumer plan (the strictest; set your plan to read your own)").
+The plan is your institution's own claim, shown as such, and a change is written to the
+audit trail. Setting a plan lowers a score only through facts reviewed for that plan.
+A fact is reviewed with its source page and the day it was read; one older than 180 days is
+not used and reads "checked Sep 14, 2026, older than 180 days: re-check". Certifications
+are shown as published by the vendor and are not verified or scored.
+
+**Your data region.** Some vendors let you choose where your data is kept. Set **Your data
+region** (Switzerland, EEA, United States, Other) next to your plan when you chose one.
+It is judged against your hosting rule (or Switzerland and the EEA when no rule is on), but
+only when the vendor lists that region for your plan; a region the vendor does not offer for
+that plan scores as outside and the reason says so ("The vendor does not offer Switzerland
+for this plan"). With no region set the strictest reading stands: the vendor's places are
+read together, and where one of them is outside the reason ends "Hosting region not set for
+your plan: read as the strictest the vendor allows. Set Your data region if you chose one."
+A residency fact that is not known stays not known whatever you choose. A change is written
+to the audit trail like the plan.
+
+Computed risk sits beside the materiality class your institution assigns and never takes
+its place.
+
+### Three worked examples
+
+**An undecided chat service on 60 people, strictest plan.** An undecided ChatGPT with 60
+people, 10 prompts carrying email and postal addresses in 30 days, about 10 prompts a day
+per person.
+
+| Reason | Points |
+| ------ | ------ |
+| Email addresses and postal addresses reached it in 10 prompts | +25 |
+| 60 people used it in 30 days | +15 |
+| About 10 prompts a day per person, across 60 people | +5 |
+| Not decided yet: anyone can use it | +10 |
+| Hosted in EEA, CH, GB, US, JP, CA, KR, SG, AU, IN, AE (outside Switzerland and the EEA, no hosting rule set; region not set, read as the strictest) | +15 |
+| Trains on what is sent unless the account opts out (Consumer plan, the strictest) | +10 |
+| File upload: yes (Consumer plan) | +5 |
+| A business plan with a data processing agreement exists | 0 |
+| **Total** | **85, High, 3 of 3 facts known** |
+
+**The same service, approved, plan set to Enterprise.** 12 people, no personal data, about 2.5
+prompts a day per person.
+
+| Reason | Points |
+| ------ | ------ |
+| 12 people used it in 30 days | +10 |
+| Hosted in the Enterprise plan's listed regions (outside Switzerland and the EEA) | +15 |
+| Does not train on what is sent (Enterprise plan); enterprise data processing agreement offered; approved | 0 |
+| **Total** | **25, Low, 3 of 3 facts known** |
+
+With **Your data region** set to EEA, which this plan lists, the hosting line reads "You chose
+the EEA for your data" with 0 points and the total is 10, still Low.
+
+**An unreviewed known service on one device.** Seen on 1 device (+5), not decided yet
+(+10): 15 points. No vendor fact is reviewed and nothing inspects its traffic, so the level
+is **Not assessed**, with no score. The reason lists what is not known: training, where data
+is stored, business plan and personal data.
+
+### The Risk column
+
+The **Risk** column shows a dot and the level word, with the score in small monospace after
+it ("Medium 50"). **Not assessed** has a grey dot and no number. Under it, the two
+highest-point reasons. A decided service shows its own risk, not a dash. Expand a row for
+**Why this risk**: the grouped reasons with their points and sources, the total, the facts
+that are not known (with the sentence "Not known facts could raise this risk"), the refused
+prompts, and when and by which model version it was computed.
+
+### How exposed are we
+
+The console **Overview** carries one compact section, **How exposed are we**, built from the
+same risk of every service so its numbers agree with this page:
+
+- The share of prompts with personal data that reached High or Not assessed services in the last 7 days, against the 7 days before, with a trend word (up, down, no change). Below a minimum sample of 10 prompts it reads **Not enough data**, never 0%.
+- Services by level (High, Medium, Low, Not assessed).
+- High-sensitivity data that reached unapproved services: how many services, how many prompts.
+- The top 5 services driving exposure, by prompts that reached them weighted by sensitivity, each with its level and main reason, linking to the service.
+- Which kinds of data went where: sensitivity tier by service level.
+- People, counts only: "about 7 people account for 80% of exposure". Fewer than 5 reads "fewer than 5 people". No names are shown here.
+
+A workspace that shows counts only gets the services by level from its released weeks and
+reads the rest as Not known. The same figures are in the report and in
+`GET /api/runtime-security/discovery/exposure-summary`.
 
 ## When the automatic action passes a service over
 
@@ -102,9 +249,9 @@ still listed, still ranked, and can be inspected or blocked by hand in one
 click; the automation simply will not decide for you.
 
 <Note>
-  Risk is only meaningful for undecided services. Anything sanctioned,
-  blocked, or managed resolves to low by definition, so the worklist
-  shows `—` rather than pretending the ranking still says something.
+  A decision does not make a service Low. A sanctioned, blocked or managed service keeps
+  a risk of its own: approval adds and removes nothing, a block caps it at Low, and
+  inspection caps it at Medium. The worklist shows that risk instead of a dash.
 </Note>
 
 ## Impersonating sites
@@ -193,13 +340,13 @@ vetted, without breaking anybody's day while you decide.
   </Step>
 
   <Step title="Start with the unknown hosts">
-    Expand each row and read **Why this ranking**. Resolve the
+    Expand each row and read **Why this risk**. Resolve the
     hostname: is it an internal gateway, a new vendor, or something
     nobody can account for?
   </Step>
 
-  <Step title="Check exposure before deciding">
-    A service on one device is usually a person to talk to. A service
+  <Step title="Check the risk before deciding">
+    Expand the row and read **Why this risk**. A service on one device is usually a person to talk to. A service
     on twenty is a policy to write. Use the device and user filters to
     see who is behind it.
   </Step>
@@ -227,7 +374,7 @@ repeats nothing from the inventory.
 | **AI traffic over time**  | Daily connections to AI destinations, this window against the previous one. Read from the per-day rollup, so it says *when*, not just how much. |
 | **Governance funnel**     | How much of the discovered estate has a decision.                                                      |
 | **Sensitive data to AI**  | What the firewall found in prompts to *managed* apps: verdict mix and PII categories. The bridge between discovery and inspection. |
-| **What drives the risk**  | Aggregate risk drivers among the unsanctioned: broad exposure, unrecognised hosts, workflow platforms. |
+| **Risk of the unsanctioned** | The unsanctioned services by risk level (High, Medium, Low, Not assessed), as the worklist shows them. |
 | **Account type**          | Observing devices split into SSO / directory-bound and off-SSO.                                        |
 | **Top devices / users / departments** | Distinct AI services seen per device, identity, and group.                                  |
 | **Recent alerts**         | Newly discovered services, and ones that have been waiting too long for a decision.                    |
@@ -267,7 +414,38 @@ anonymized form, and the switch stays on.
 </Note>
 
 The same dialog exports the inventory as **CSV** or **JSON**, one row per
-service, approved services included.
+service, approved services included. The report's risk section adds the **How exposed are
+we** figures, and its inventory shows each service's risk word and score. The export is
+cut only above 1,000 services, keeping the highest risk; the JSON `filters` carry
+`rows_shown` and `rows_total`, `risk_model` and `computed_at`.
+
+**CSV columns.** Columns are only ever appended, never reordered. In order: `host`,
+`provider`, `vendor`, `category`, `classification`, `status`, `lifecycle`, `risk_level`
+(`high`, `medium`, `low`, `not_assessed`, `not_ai`), `risk_score` (empty unless scored, never
+0), `impersonates`, `inspected`, `action`, `devices`, `connections`, `first_seen`,
+`last_seen`, `sources`, `top_process`, `exposure_level`, `exposure_reasons`, `risk_reasons`,
+`vendor_region`, `vendor_trains_on_inputs`, `vendor_retention`, `vendor_enterprise_tier`,
+`vendor_certifications`, `vendor_incidents`, `vendor_recommended_posture`,
+`vendor_last_reviewed`, `departments`, `data_categories`, `hosting_codes`, `hosting_status`,
+`hosting_compliant`, `tags`, `materiality`, `materiality_reason`, `owner`, `plan_tier` (your
+plan setting), `data_region` (your data region), then `risk_model`, `risk_computed_at`, `risk_completeness` ("2/3"),
+`risk_not_known` (fact keys joined by `;`), `risk_plan_tier` (the plan the facts are
+about), `prompts_refused_30d`, `usage_intensity` (`light`, `regular`, `heavy`, empty when
+not judged) and `prompts_per_person_day`. A counts-only workspace has the same pattern with
+`devices_avg_weekly` and `blocked_connections` in place of the live columns.
+
+`exposure_level` and `exposure_reasons` are kept in place for one release as aliases that
+hold the same values as `risk_level` and `risk_reasons`, so scripts that read by position
+keep working and the two can no longer disagree. `risk_reasons` is the reason texts with
+their points last ("Hosted in US (...): outside Switzerland and the EEA (+15)"), joined by
+` | `, so a cell never opens with a plus or minus sign. A Not assessed row has an empty
+`risk_score`. `vendor_region` is the vendor's
+free text as published and is not used in the score.
+
+**SIEM.** A new-service alert carries `riskLevel`, `riskScore` (left out when the service is
+not scored, never 0), `riskModel` (2), `riskCompleteness`, `usageIntensity`, `vendorRegion`,
+`trainsOnInputs` (read for your plan) and `trainsOnInputsTier`. See
+[Syslog export](/endpoint/syslog-export#new-ai-service-alert-fields).
 
 A workspace that shows [counts only](/endpoint/who-is-named#counts-only) gets
 a different report, built from the weeks already published. It names no one,
@@ -297,6 +475,8 @@ same workspace authentication as the rest of the dashboard API.
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
 | `GET /api/runtime-security/discovery`                        | The inventory: services, totals, and the device / user / department breakdowns. |
 | `GET /api/runtime-security/discovery/activity`               | Daily connection counts for a window and the one before it.                    |
+| `GET /api/runtime-security/discovery/exposure-summary`       | The **How exposed are we** figures.                                              |
+| `PUT /api/runtime-security/discovery/{id}/governance`        | Materiality, owner and plan (`plan_tier`: `consumer`, `business`, `enterprise`, `api`, or null). Leaving `plan_tier` out keeps the stored plan. |
 | `GET /api/runtime-security/discovery/catalog`                | Inspected providers plus every passively detectable host.                       |
 | `POST /api/runtime-security/discovery/{id}/protect`          | Inspect and pseudonymize it without blocking. `409` if already blocked or onboarded. |
 | `POST /api/runtime-security/discovery/{id}/unprotect`        | Stop protecting it. `409` if already blocked or onboarded.                      |
@@ -308,6 +488,12 @@ same workspace authentication as the rest of the dashboard API.
 
 `{id}` is the service's `uuid`. Every decision route returns the
 updated service row.
+
+Every service row carries `risk`: `model`, `computed_at`, `level`, `score` (null when not
+scored), `tier` (`value`, `set_by_workspace`), `completeness` (`known` of 3), `reasons` (each
+with `group`, `text`, `points`, `kind` of `points`, `info`, `floor` or `cap`, and `source`),
+`not_known`, `behaviour.prompts_refused_30d` and `usage`. The points in `reasons` add up to
+`score`. See the `ServiceRisk` schema in the API reference.
 
 `GET /discovery` accepts `status`, `days`, `device_id`, and `user`
 query parameters, matching the console's filters:
@@ -347,7 +533,7 @@ are part of your control evidence.
   <Accordion title="Build the case for enforcement">
     1. Run the fleet observe-only for two weeks.
     2. Export the full report for the last 14 days.
-    3. Walk the risk drivers and the department breakdown with the
+    3. Walk the risk levels and the department breakdown with the
        data-protection owner.
     4. Decide the enforcement policy with real numbers rather than
        hypotheticals.
