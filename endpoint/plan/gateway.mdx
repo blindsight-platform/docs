@@ -32,7 +32,7 @@ how many bytes passed.
 
 | | |
 | - | - |
-| Host | Linux with Docker 24 or later, Podman 4.4 or later (RHEL 9; tested on 4.4, 4.9 and 5.x), or Kubernetes 1.27 or later (OpenShift 4 included), 64-bit x86 |
+| Host | Linux with Docker 24 or later, Podman 4.4 or later (RHEL 9; tested on 4.4, 4.9 and 5.x), or Kubernetes 1.27 or later (OpenShift 4 included, with its own manifest), 64-bit x86 |
 | Size | 0.25 vCPU, 256 MB RAM, no disk. One copy serves far more than a pilot. Measured: no CPU and about 26 MB when idle; 50 open tunnels and a burst of 500 new ones stayed under 31 MB and about 0.2 vCPU. A hard limit of 0.25 vCPU slows a burst and drops nothing; 0.5 leaves room for a day when many laptops update. |
 | Runs as | A non-root user (10001), or any user ID in group 0 as OpenShift assigns it. Read-only file system, all capabilities dropped, no port below 1024. |
 | Inbound | TCP 3128 from your laptop and VDI networks; TCP 9090 from your admin or monitoring network. Nothing else listens. |
@@ -168,11 +168,43 @@ console does not need the gateway.
     For Kubernetes, the reference manifest `kubernetes/gateway.yaml` runs two copies
     on two nodes, with restricted pod security, a disruption budget, a network
     policy and probes. OpenShift's restricted security context assigns the user ID
-    and refuses the fixed `runAsUser` in that file: ask Blindsight for the OpenShift
-    manifest, which leaves the user ID unset. The image itself runs under any user
-    ID in group 0. Laptops need a plain TCP address for port 3128, so expose the
-    Service as a `LoadBalancer` or `NodePort`: an OpenShift Route does not carry a
-    CONNECT proxy.
+    and refuses the fixed `runAsUser` in that file: use the OpenShift manifest
+    `openshift/gateway.yaml` from the delivery package instead, which leaves the user
+    ID unset. The image itself runs under any user ID in group 0, with no extra
+    security context grant. Sized like the table above: it asks for 0.25 vCPU and
+    128 MB and limits the container to 0.5 vCPU and 256 MB.
+
+    On OpenShift:
+
+    - A cluster administrator enables the image registry's default route once
+      (`oc patch configs.imageregistry.operator.openshift.io/cluster --type=merge -p '{"spec":{"defaultRoute":true}}'`).
+      After that a project admin can push the image, for example with
+      `skopeo copy docker-archive:blindsight-gateway-1.0.0.tar docker://<registry route>/blindsight-gateway/blindsight-gateway:1.0.0`.
+    - The manifest sets `enableServiceLinks: false`. Keep it: without it Kubernetes
+      injects `GATEWAY_PORT` and `GATEWAY_ADMIN_PORT` from the two Services, which are
+      the gateway's own setting names, and the pods refuse to start.
+    - The probes run the image's own health check inside the container, so the
+      admin range (`GATEWAY_ADMIN_CIDRS`) stays your admin network plus `127.0.0.1/32`.
+      Do not switch them to `httpGet`: the kubelet's request arrives from a
+      management address in the pod network and is refused.
+    - Laptops need a plain TCP address for port 3128, so an OpenShift Route does
+      not work (it does not carry a CONNECT proxy). The gateway has to see each
+      laptop's real address, because `GATEWAY_CLIENT_CIDRS`, the per-address limit
+      and the log depend on it. The manifest defaults to a `NodePort` with
+      `externalTrafficPolicy: Local`, which keeps the address; list two node
+      addresses in the setting or PAC. A `LoadBalancer` is fine if it is internal
+      and keeps the address: on-premises load balancers such as MetalLB or F5 with
+      `externalTrafficPolicy: Local`, or on AWS an internal Network Load Balancer
+      (`service.beta.kubernetes.io/aws-load-balancer-type: "nlb"` and
+      `service.beta.kubernetes.io/aws-load-balancer-internal: "true"`). Never use an
+      internet-facing load balancer. A default AWS `LoadBalancer` is a classic,
+      internet-facing one that shows every laptop as the load balancer.
+    - In the NetworkPolicy, without an outbound proxy change both the address and
+      the port: `0.0.0.0/0` and port 443.
+    - A change to the ConfigMap takes effect only after `oc rollout restart deploy/gateway`.
+    - The liveness check connects to port 3128 from the node's management address,
+      so the log shows a `client_not_allowed` line from that address every 20 seconds
+      per pod. It is expected and harmless.
   </Step>
 
   <Step title="Point the agents at it">
