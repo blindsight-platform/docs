@@ -7,6 +7,32 @@ Each entry below is one release, newest first. Agent releases are named
 **Endpoint** with their version. Console and platform releases are named
 **Platform** with their date.
 
+<Update label="Platform 2026-12-04" description="Console and platform, 4 December 2026">
+  Every AI service now carries one risk level, and the exports and the SIEM feed read it.
+  If you process the Shadow AI export, the exposure export or the SIEM alerts, read the
+  changes below.
+
+  - **One risk level per service.** The services list, the report, the exports and the
+    alerts show the same level (High, Medium, Low, Not assessed or Not AI) and the
+    reasons behind it. See [How risk is ranked](/endpoint/shadow-ai/triage#how-risk-is-ranked).
+  - **How exposed are we.** The Overview, the report and a new export show the share of
+    prompts with personal data that went to High or Not assessed services, the services
+    that account for most of it, and how many people account for 80% of it, as a count
+    and never a name.
+  - **Exports.** The column order of the Shadow AI export is unchanged and the risk
+    columns are added after the existing ones. The `risk_score` cell is empty for a
+    service that is Not assessed or Not AI (it used to read 0). The reasons in
+    `exposure_reasons` are now separated by ` | ` instead of `; `. A service that is
+    blocked and whose vendor was never assessed reads Low (blocked) with no score.
+  - **SIEM.** `riskLevel` can now also be `not_assessed` or `not_ai`, and `riskScore` is
+    left out for those two. On service alerts the `cn2` field now carries `riskModel`.
+    Filters that match on the old values need the new ones added.
+  - **Pilot evidence.** The `by_category` figures gain a `not_assessed` entry.
+  - **Plan and region.** You can set the plan a service is used on and the data region
+    you chose for it. A field you leave out of a governance update keeps its stored
+    value, and a field you send as null is cleared.
+</Update>
+
 <Update label="Platform 2026-11-28" description="Console and platform, 28 November 2026">
   Realistic stand-ins are now live, and the Python SDK is published.
 
