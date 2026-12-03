@@ -11,8 +11,11 @@ separate things, each behind its own approval in Microsoft:
 | **Read** | Lists the Windows and Mac devices Intune manages, matches each to a Blindsight device, and shows which ones do not run the agent yet. Changes nothing in your tenant. | A Global Administrator or Privileged Role Administrator |
 | **Deploy** | Creates one app in your Intune, assigns it to groups you choose, and later updates it or sets it to uninstall. Needs read first. | A Global Administrator or Privileged Role Administrator |
 
-You find it at **Endpoint → Configurations → Intune**. The page has two tabs,
-**Devices** and **Configuration**. Deploy lives on the **Configuration** tab.
+You find it at **Endpoint → Configurations → Intune**. Once a tenant is
+connected, the page has three views, listed under **Intune** in the sidebar:
+**Devices**, **Deployment** and **Connection**. **Deployment** appears after the
+app exists. Approving deploy access lives on **Connection**, and what Intune was
+told to install lives on **Deployment**.
 
 For the same rollout without the connection, see
 [Deploying with Intune](/endpoint/fleet-rollout#deploying-with-intune), which
@@ -166,8 +169,8 @@ Administrator who does not use Blindsight:
 ### Approve more access
 
 Blindsight adds a read permission now and then. A tenant connected earlier keeps
-working without it, and the **Microsoft Graph** section on the **Configuration**
-tab lists each permission as **Granted**, **Not granted** or **Not checked**.
+working without it, and the **Microsoft Graph** section on the **Connection**
+view lists each permission as **Granted**, **Not granted** or **Not checked**.
 When an optional permission is **Not granted**, **Approve more access** appears
 next to the list. Select it, and a Global Administrator or Privileged Role
 Administrator approves the missing permission at Microsoft. Existing tenants
@@ -180,7 +183,7 @@ Microsoft passes the approval on. Needs `endpoint.intune.manage`.
 ### Sync
 
 Blindsight reads the device list every four hours by default. Choose 1, 4, 12 or
-24 hours on the **Configuration** tab, or start a sync from the page. While a
+24 hours on the **Connection** view, or start a sync from the page. While a
 deployment is running the page reads every 15 minutes.
 
 ### Settings under Reading devices
@@ -223,7 +226,7 @@ targets are not known, the button reads **Deploy to N devices with no agent or n
 reporting**.
 
 When there are devices with reduced protection, the page offers **Review N devices
-with reduced protection**. It opens the **Devices** tab on that group, with the
+with reduced protection**. It opens the **Devices** view on that group, with the
 reason on each row.
 
 A workspace that has not received the three-way split from the platform yet shows
@@ -233,7 +236,7 @@ two figures, **Fully protected** and **Not fully protected**, in place of the th
 A figure that cannot be read reads as withheld, or as unavailable with a date,
 never as 0.
 
-The **Devices** tab filters by **All**, **Fully protected**, **Protection reduced**,
+The **Devices** view filters by **All**, **Fully protected**, **Protection reduced**,
 **No agent or not reporting**, **Not fully protected**, **Not reporting**,
 **Removed** and **Personal**, and sorts by device name or last check-in. The agent
 column reads **Running**, **Protection reduced**, **Not reporting** or **Missing**. In a
@@ -274,10 +277,10 @@ Blindsight create, assign, update and remove one app in your Intune.
 
 <Steps>
   <Step title="Approve deploy access">
-    On the **Configuration** tab, under **Deploy with Intune**, select **Approve
-    deploy access**. Like connecting, it runs in the same tab: Microsoft's sign-in,
-    then its permissions page, then back to the deploy section of the
-    **Configuration** tab. A Global Administrator or Privileged Role Administrator
+    Open **Connection** in the sidebar under **Intune**, and under **Deploy
+    access** select **Approve deploy access**. Like connecting, it runs in the
+    same browser tab: Microsoft's sign-in, then its permissions page, then back to
+    **Connection**. A Global Administrator or Privileged Role Administrator
     approves the deploy application in Microsoft. If Microsoft does not give
     approval, the section says so. Needs `endpoint.intune.deploy`.
   </Step>
@@ -512,7 +515,7 @@ The reason on the device row starts with one of these:
 ### The Wintun policy block notice
 
 When devices are blocked by a device installation policy, the console shows one
-notice for all of them. It appears on the Intune **Devices** tab and on
+notice for all of them. It appears on the Intune **Devices** view and on
 **Endpoint → Devices**, and draws nothing when the count is zero or unknown.
 
 The notice has:
