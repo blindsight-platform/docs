@@ -56,8 +56,8 @@ console does not need the gateway.
 
 ## Set it up
 
-The console can walk you through this. Open **Endpoint → Configurations → Egress
-gateway** and select **Add a gateway**. It asks one thing at a time, checks each
+The console can walk you through this. Open **Protect → People and devices → Device
+settings → Egress gateway** and select **Add a gateway**. It asks one thing at a time, checks each
 answer as you type it, and ends with the commands to run. The steps below are the same
 work in full.
 
@@ -311,7 +311,7 @@ agent sees is Blindsight's, unless your proxy replaces it.
   `platform_unreachable` (two heartbeats in a row did not reach Blindsight),
   `token_rejected` (rotate the token in the console), or `draining` (shutting down).
   Set `GATEWAY_REQUIRE_REGISTRATION=1` to make an unregistered gateway answer `503`.
-- **Endpoint → Configurations → Egress gateway** lists your gateways with their
+- **Protect → People and devices → Device settings → Egress gateway** lists your gateways with their
   status and the reason, the devices that reach Blindsight through each, how many
   connections it turned away in 24 hours, its version and whether a newer one exists,
   and when it last reported. Select a row to see its health, what it turned away,
