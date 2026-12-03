@@ -148,6 +148,17 @@ A fact is reviewed with its source page and the day it was read; one older than 
 not used and reads "checked Sep 14, 2026, older than 180 days: re-check". Certifications
 are shown as published by the vendor and are not verified or scored.
 
+**Your data region.** Some vendors let you choose where your data is kept. Set **Your data
+region** (Switzerland, EEA, United States, Other) next to your plan when you chose one.
+It is judged against your hosting rule (or Switzerland and the EEA when no rule is on), but
+only when the vendor lists that region for your plan; a region the vendor does not offer for
+that plan scores as outside and the reason says so ("The vendor does not offer Switzerland
+for this plan"). With no region set the strictest reading stands: the vendor's places are
+read together, and where one of them is outside the reason ends "Hosting region not set for
+your plan: read as the strictest the vendor allows. Set Your data region if you chose one."
+A residency fact that is not known stays not known whatever you choose. A change is written
+to the audit trail like the plan.
+
 Computed risk sits beside the materiality class your institution assigns and never takes
 its place.
 
@@ -163,7 +174,7 @@ per person.
 | 60 people used it in 30 days | +15 |
 | About 10 prompts a day per person, across 60 people | +5 |
 | Not decided yet: anyone can use it | +10 |
-| Hosted in EEA, CH, GB, US, JP, CA, KR, SG, AU, IN, AE (outside Switzerland and the EEA, no hosting rule set) | +15 |
+| Hosted in EEA, CH, GB, US, JP, CA, KR, SG, AU, IN, AE (outside Switzerland and the EEA, no hosting rule set; region not set, read as the strictest) | +15 |
 | Trains on what is sent unless the account opts out (Consumer plan, the strictest) | +10 |
 | File upload: yes (Consumer plan) | +5 |
 | A business plan with a data processing agreement exists | 0 |
@@ -178,6 +189,9 @@ prompts a day per person.
 | Hosted in the Enterprise plan's listed regions (outside Switzerland and the EEA) | +15 |
 | Does not train on what is sent (Enterprise plan); enterprise data processing agreement offered; approved | 0 |
 | **Total** | **25, Low, 3 of 3 facts known** |
+
+With **Your data region** set to EEA, which this plan lists, the hosting line reads "You chose
+the EEA for your data" with 0 points and the total is 10, still Low.
 
 **An unreviewed known service on one device.** Seen on 1 device (+5), not decided yet
 (+10): 15 points. No vendor fact is reviewed and nothing inspects its traffic, so the level
@@ -414,7 +428,7 @@ cut only above 1,000 services, keeping the highest risk; the JSON `filters` carr
 `vendor_certifications`, `vendor_incidents`, `vendor_recommended_posture`,
 `vendor_last_reviewed`, `departments`, `data_categories`, `hosting_codes`, `hosting_status`,
 `hosting_compliant`, `tags`, `materiality`, `materiality_reason`, `owner`, `plan_tier` (your
-plan setting), then `risk_model`, `risk_computed_at`, `risk_completeness` ("2/3"),
+plan setting), `data_region` (your data region), then `risk_model`, `risk_computed_at`, `risk_completeness` ("2/3"),
 `risk_not_known` (fact keys joined by `;`), `risk_plan_tier` (the plan the facts are
 about), `prompts_refused_30d`, `usage_intensity` (`light`, `regular`, `heavy`, empty when
 not judged) and `prompts_per_person_day`. A counts-only workspace has the same pattern with

@@ -50936,6 +50936,25 @@
             },
             "description": "The plan the vendor facts are about. Not set reads the strictest plan, shown as consumer."
           },
+          "data_region": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  "ch",
+                  "eea",
+                  "us",
+                  "other"
+                ]
+              },
+              "set_by_workspace": {
+                "type": "boolean"
+              }
+            },
+            "description": "The region the workspace chose for its data at this service. Null is not set; the strictest region the vendor allows is read."
+          },
           "completeness": {
             "type": "object",
             "properties": {
