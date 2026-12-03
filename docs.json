@@ -68,6 +68,7 @@
                   "endpoint/plan/network",
                   "endpoint/plan/gateway",
                   "endpoint/plan/av-edr",
+                  "endpoint/plan/mdm-rollout",
                   "endpoint/plan/silent-install",
                   "endpoint/plan/data-flow",
                   "endpoint/plan/architecture"
