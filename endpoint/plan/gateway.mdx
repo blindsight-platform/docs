@@ -32,10 +32,10 @@ how many bytes passed.
 
 | | |
 | - | - |
-| Host | Linux with Docker 24 or later, or Kubernetes 1.27 or later, 64-bit x86 |
-| Size | 0.25 vCPU, 256 MB RAM, no disk. One copy serves far more than a pilot. |
-| Runs as | A non-root user, with a read-only file system |
-| Inbound | TCP 3128 from your laptop networks; TCP 9090 from your admin or monitoring network |
+| Host | Linux with Docker 24 or later, Podman 4.4 or later (RHEL 9), or Kubernetes 1.27 or later (OpenShift 4 included), 64-bit x86 |
+| Size | 0.25 vCPU, 256 MB RAM, no disk. One copy serves far more than a pilot. Measured: no CPU and about 26 MB when idle; 50 open tunnels and a burst of 500 new ones stayed under 31 MB and about 0.2 vCPU. A hard limit of 0.25 vCPU slows a burst and drops nothing; 0.5 leaves room for a day when many laptops update. |
+| Runs as | A non-root user (10001), or any user ID in group 0 as OpenShift assigns it. Read-only file system, all capabilities dropped, no port below 1024. |
+| Inbound | TCP 3128 from your laptop and VDI networks; TCP 9090 from your admin or monitoring network. Nothing else listens. |
 | Outbound | TCP 443 to the Blindsight hosts, directly or through your proxy |
 | Agents | Desktop 3.0.0, the next release. Windows: a PAC rule or the gateway setting. macOS: the gateway setting. Desktop 2.1.5 does not use the gateway. |
 
@@ -73,8 +73,10 @@ console does not need the gateway.
     gunzip -c blindsight-gateway-1.0.0.tar.gz | docker load
     ```
 
-    Never run an image whose checksum does not match. Push it to your own registry
-    if you use one.
+    With Podman, `podman load -i blindsight-gateway-1.0.0.tar.gz` reads the file
+    directly and prints `Loaded image: localhost/blindsight-gateway:1.0.0`. Never
+    run an image whose checksum does not match. Push it to your own registry if you
+    use one.
   </Step>
 
   <Step title="Fill in the settings">
@@ -84,10 +86,13 @@ console does not need the gateway.
     GATEWAY_PUBLIC_NAME=gw.example.internal
     GATEWAY_TOKEN=<token from the console>
     GATEWAY_CLIENT_CIDRS=10.20.0.0/16
+    GATEWAY_ADMIN_CIDRS=10.99.0.0/24,127.0.0.1/32
     ```
 
     `GATEWAY_CLIENT_CIDRS` lists the laptop networks allowed to use the gateway. The
-    default is every private range; narrow it to your laptops. Keep `gateway.env`
+    default is every private range; narrow it to your laptops. `GATEWAY_ADMIN_CIDRS`
+    lists who may read port 9090. The default is the gateway host itself only, so
+    until you set it an admin workstation or monitor gets `403 Forbidden`. Keep `gateway.env`
     out of version control: it holds the token, and may hold a proxy password.
   </Step>
 
@@ -100,9 +105,62 @@ console does not need the gateway.
     curl -s http://localhost:9090/healthz
     ```
 
+    On RHEL 9 with rootless Podman, run it as a systemd user service. Create a
+    service user, enable lingering so the service starts at boot, and put this file
+    at `~/.config/containers/systemd/blindsight-gateway.container` for that user, with
+    your settings in `~/blindsight-gateway/gateway.env`:
+
+    ```ini
+    [Unit]
+    Description=Blindsight egress gateway
+    After=network-online.target
+    Wants=network-online.target
+
+    [Container]
+    Image=localhost/blindsight-gateway:1.0.0
+    ContainerName=blindsight-gateway
+    EnvironmentFile=%h/blindsight-gateway/gateway.env
+    PublishPort=3128:3128
+    PublishPort=9090:9090
+    Network=pasta
+    ReadOnly=true
+    DropCapability=ALL
+    PodmanArgs=--security-opt=no-new-privileges --memory=256m --stop-timeout=35
+
+    [Service]
+    Restart=always
+    RestartSec=5
+    TimeoutStopSec=45
+
+    [Install]
+    WantedBy=default.target
+    ```
+
+    ```bash
+    sudo loginctl enable-linger <service user>
+    sudo firewall-cmd --permanent --add-port=3128/tcp --add-port=9090/tcp && sudo firewall-cmd --reload
+    systemctl --user daemon-reload && systemctl --user start blindsight-gateway.service
+    podman healthcheck run blindsight-gateway
+    ```
+
+    `Network=pasta` keeps each laptop's real address, which `GATEWAY_CLIENT_CIDRS`,
+    the per-address limit and the log all depend on. The older rootless default,
+    slirp4netns, shows every laptop as `10.0.2.100`. Podman 5 uses pasta by default;
+    on Podman 4.x install `passt`, or use `Network=host` and drop the two
+    `PublishPort` lines. A rootless container cannot take a CPU limit on RHEL 9 until
+    the cpu controller is delegated to users (a `Delegate=cpu cpuset io memory pids`
+    drop-in for `user@.service`); a memory limit works as it is. A check from the host
+    itself reaches the gateway as the host's own address, so add that address to
+    `GATEWAY_ADMIN_CIDRS`, or use `podman healthcheck run`.
+
     For Kubernetes, the reference manifest `kubernetes/gateway.yaml` runs two copies
     on two nodes, with restricted pod security, a disruption budget, a network
-    policy and probes.
+    policy and probes. OpenShift's restricted security context assigns the user ID
+    and refuses the fixed `runAsUser` in that file: ask Blindsight for the OpenShift
+    manifest, which leaves the user ID unset. The image itself runs under any user
+    ID in group 0. Laptops need a plain TCP address for port 3128, so expose the
+    Service as a `LoadBalancer` or `NodePort`: an OpenShift Route does not carry a
+    CONNECT proxy.
   </Step>
 
   <Step title="Point the agents at it">
@@ -129,7 +187,7 @@ user name, password or path.
 | Platform | Where |
 | -------- | ----- |
 | Windows, at install | MSI property `GATEWAY`: `msiexec /i Blindsight-<version>.msi /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token" GATEWAY="http://gw.example.internal:3128"` |
-| Windows, after install | The string value `GatewayURL` in `HKLM\SOFTWARE\Blindsight`, from Group Policy or your management tool |
+| Windows, after install | The string value `GatewayURL` in `HKLM\SOFTWARE\Blindsight` (the 64-bit registry view), from Group Policy or your management tool |
 | macOS | The key `GatewayURL` in the `dev.blindsight` configuration profile, pushed as a **device** profile |
 
 When `GatewayURL` is set:
@@ -143,8 +201,8 @@ When `GatewayURL` is set:
 - the setting is read only from where an administrator writes it. A person on the
   machine cannot change it or turn it off.
 
-An upgrade keeps the setting. An uninstall removes a `GatewayURL` the MSI wrote. A
-value your own tool wrote stays, as yours.
+An upgrade keeps the setting. An uninstall can remove the value, so set it again from
+your management tool when you reinstall.
 
 ### A PAC rule (Windows)
 
@@ -204,8 +262,10 @@ use the address exception, or let the gateway reach the internet through your
 firewall directly.
 
 If your proxy inspects TLS, **exempt the two Blindsight hosts**. Windows agents
-accept a re-signed connection when your root is in the machine store; macOS agents
-do not.
+accept a re-signed connection when your root is in the machine store, and macOS
+agents when your administrator trusts the root on the Mac. The gateway itself never
+decrypts: it passes the agent's own TLS session through, so the certificate the
+agent sees is Blindsight's, unless your proxy replaces it.
 
 ## Check that it works
 
@@ -245,7 +305,29 @@ addresses), and its own health. Nothing else.
   console shows whether each gateway runs the current version. To go back, set the
   previous tag and restart.
 - **Limits.** 2,000 tunnels in all, 64 per laptop address, 15 minutes idle, 10
-  seconds to connect.
+  seconds to connect. Many VDI sessions behind one NAT address share that address's
+  64: raise `GATEWAY_MAX_PER_CLIENT` for them. Past a limit the gateway answers `503`
+  with the reason `limit`.
+
+## If the gateway is down
+
+With `GatewayURL` set, the agent has no other way to reach Blindsight, so while no
+gateway answers:
+
+- Protection on the device keeps running from the policy it already holds. Nothing on
+  the laptop is blocked because of the outage, and AI traffic is inspected on the
+  device as before.
+- Calls to Blindsight wait and retry: the heartbeat, policy updates, events, update
+  downloads and pause. The console shows the device as offline after five
+  minutes of silence. The device reports again within one heartbeat of the gateway returning, with
+  no restart.
+- Cloud scans of text, when your workspace sends text to be checked, also travel
+  through the gateway. While it is down they follow the fail mode your policy states
+  (see [Policies](/endpoint/policies)): **Send anyway** lets the request continue and
+  records it as not inspected, **Stop** blocks that request until the gateway answers.
+  Where no fail mode is stated, the agent sends anyway.
+
+Run two gateways so one failure leaves a working path.
 
 ## Settings
 
@@ -259,7 +341,7 @@ addresses), and its own health. Nothing else.
 | `GATEWAY_EXTRA_HOSTS` | Extra exact host names on port 443, comma separated. A wildcard stops the start. |
 | `GATEWAY_ALLOW_CLOUDFLARE` | `1` also allows `www.cloudflare.com`, for macOS fleets |
 | `GATEWAY_CLIENT_CIDRS` | Who may use the gateway (default: private ranges and `127.0.0.1`) |
-| `GATEWAY_ADMIN_CIDRS` | Who may read the admin port (default: the same; keep `127.0.0.1/32`) |
+| `GATEWAY_ADMIN_CIDRS` | Who may read the admin port (default: the gateway host only, `127.0.0.1/32` and `::1/128`; keep `127.0.0.1/32` so the container's own health check passes) |
 | `GATEWAY_UPSTREAM_PROXY`, `GATEWAY_UPSTREAM_PROXY_FILE` | Your proxy, `http://[user:password@]host:port`, or a file holding it |
 | `GATEWAY_INBOUND_BASIC_FILE` | Optional: a file holding `user:password` that laptops must present. Off by default. |
 | `GATEWAY_REQUIRE_REGISTRATION` | `1` makes an unregistered gateway answer `503` on `/healthz` |
@@ -272,6 +354,8 @@ A wrong value stops the start with a message that names the variable.
 
 | You see | Likely cause |
 | ------- | ------------ |
+| `403 Forbidden` on port 9090 | The asking address is not in `GATEWAY_ADMIN_CIDRS`. The default allows the gateway host only. |
+| Every laptop shows as `10.0.2.100` in the log | Rootless Podman 4.x with slirp4netns. Use `Network=pasta` or `Network=host`. |
 | `403 client_not_allowed` | The laptop's address is outside `GATEWAY_CLIENT_CIDRS`, or a load balancer hides it. |
 | `403 not_allowed_host` | The laptop asked for a host that is not on the list. Check that your PAC sends only the Blindsight hosts to the gateway. |
 | `403 private_target` | A Blindsight name resolved to a private address: split-horizon DNS or a DNS filter on the gateway host. |

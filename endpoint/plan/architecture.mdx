@@ -44,7 +44,7 @@ Inspected AI traffic keeps its usual route. See [Egress gateway](/endpoint/plan/
 | Tier | Component | Runs where | Who runs it |
 | ---- | --------- | ---------- | ----------- |
 | 1 | Blindsight agent, pointed at the gateway by a PAC rule (Windows) or the `GatewayURL` setting (Windows and macOS, desktop 3.0.0) | Each device | You deploy it |
-| 2 | Egress gateway: Docker or Kubernetes, 0.25 vCPU, 256 MB RAM, no disk | Your network | You. Blindsight supplies the image. |
+| 2 | Egress gateway: Docker, Podman or Kubernetes (OpenShift included), 0.25 vCPU, 256 MB RAM, no disk | Your network | You. Blindsight supplies the image. |
 | 2 | Your proxy (optional) and firewall | Your network | You |
 | 3 | Console, API, policy, cloud scanner | `platform.blindsight.io` | Blindsight |
 | 3 | Update manifests, installers, names model | `downloads.blindsight.io` | Blindsight |
