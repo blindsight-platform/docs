@@ -297,6 +297,21 @@ The same names are used in the key=value form, as structured data parameters and
 | `text` | What was typed, only when **Include what was typed** is on. |
 | `textTruncated` | `true` when the text was shortened to fit. |
 
+### New AI service alert fields
+
+An alert about an AI service nobody decided about (a new service, or one waiting too long)
+carries the service's risk, computed by the same model as the console.
+
+| Field | Meaning |
+| ----- | ------- |
+| `riskLevel` | `high`, `medium`, `low`, `not_assessed` or `not_ai`. |
+| `riskScore` | 0 to 100. Left out when the service is not scored (`not_assessed`, `not_ai`), never sent as 0. |
+| `riskModel` | The version of the risk model (2), so a SIEM rule survives a change of the formula. In CEF it is `cn2` with `cn2Label=riskModel`; `riskScore` is `cn1` and `riskLevel` is `flexString1`. |
+| `riskCompleteness` | How many of the three core vendor facts were known, such as `2/3`. RFC 5424 and JSON only. |
+| `usageIntensity` | `light`, `regular` or `heavy`; left out when not judged. RFC 5424 and JSON only. |
+| `vendorRegion` | The vendor's region as published, free text, not used in the score. |
+| `trainsOnInputs`, `trainsOnInputsTier` | Whether the vendor trains on what is sent, as read for your plan for that service, and the plan that fact is about. |
+
 ## SIEM examples
 
 <AccordionGroup>
