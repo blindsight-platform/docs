@@ -220,15 +220,28 @@ console does not need the gateway.
     - Laptops need a plain TCP address for port 3128, so an OpenShift Route does
       not work (it does not carry a CONNECT proxy). The gateway has to see each
       laptop's real address, because `GATEWAY_CLIENT_CIDRS`, the per-address limit
-      and the log depend on it. The manifest defaults to a `NodePort` with
-      `externalTrafficPolicy: Local`, which keeps the address; list two node
-      addresses in the setting or PAC. A `LoadBalancer` is fine if it is internal
-      and keeps the address: on-premises load balancers such as MetalLB or F5 with
-      `externalTrafficPolicy: Local`, or on AWS an internal Network Load Balancer
-      (`service.beta.kubernetes.io/aws-load-balancer-type: "nlb"` and
-      `service.beta.kubernetes.io/aws-load-balancer-internal: "true"`). Never use an
-      internet-facing load balancer. A default AWS `LoadBalancer` is a classic,
-      internet-facing one that shows every laptop as the load balancer.
+      and the log depend on it. The manifest defaults to a `LoadBalancer` on TCP
+      3128 with `externalTrafficPolicy: Local`, the normal on-premises setup
+      (MetalLB, F5 and similar): devices connect to the load balancer address on
+      port 3128 and the gateway keeps each laptop's real address. The firewall
+      rule is devices to that address, TCP 3128. The load balancer must be
+      internal only (MetalLB or F5 on premises, or on AWS an internal Network Load
+      Balancer with `service.beta.kubernetes.io/aws-load-balancer-type: "nlb"` and
+      `service.beta.kubernetes.io/aws-load-balancer-internal: "true"`), never
+      internet-facing. As defence in depth the manifest sets
+      `loadBalancerSourceRanges` to your device ranges, the same values as
+      `GATEWAY_CLIENT_CIDRS`; replace the placeholder. A default AWS `LoadBalancer`
+      is a classic, internet-facing one that shows every laptop as the load
+      balancer, so do not use it.
+    - Alternative: `type: NodePort`, with no load balancer. Devices then connect to
+      a node port chosen by the cluster (30000 to 32767, shown by
+      `oc get svc gateway`), not to 3128. The firewall rule and the device
+      `GatewayURL` must use that port, for example `http://<node address>:32423`;
+      list two node addresses, and pin the port with `nodePort:` so that it does
+      not change.
+    - The admin Service (TCP 9090) is `ClusterIP`: use `oc port-forward`, or add
+      your own internal `LoadBalancer` Service with `loadBalancerSourceRanges` set
+      to the admin ranges, so that the admin firewall rule stays TCP 9090.
     - In the NetworkPolicy, without an outbound proxy change both the address and
       the port: `0.0.0.0/0` and port 443.
     - A change to the ConfigMap takes effect only after `oc rollout restart deploy/gateway`.
