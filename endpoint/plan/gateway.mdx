@@ -56,11 +56,32 @@ console does not need the gateway.
 
 ## Set it up
 
+The console can walk you through this. Open **Protect → People and devices → Device
+settings → Egress gateway** and select **Add a gateway**. It asks one thing at a time, checks each
+answer as you type it, and ends with the commands to run. The steps below are the same
+work in full.
+
+1. **Name it, and say where it runs.** Podman on RHEL, or OpenShift.
+2. **Device networks.** The ranges your laptops and virtual desktops use.
+3. **Admin network.** Who may open the health page on port 9090.
+4. **Outbound proxy.** Optional. If you give one, the page asks whether virtual
+   desktops share one outgoing address.
+5. **Create `gateway.env`.** The page registers the gateway and puts its token in the
+   file. **Download** saves it on your computer; the token is shown once.
+6. **Start it.** The page shows the command or the YAML, the firewall rules with a
+   **Copy** button, and waits live for the gateway's first check-in.
+
+When the gateway checks in, the page shows its address and **Open Manual install with
+this address**, which opens **Manual install** with the gateway filled
+in. **Copy all steps for a change ticket** copies the steps for your change process. It
+never includes the token. Seeing the page needs the permission to choose which
+protections devices run (`endpoint.protections.configure`). Adding, rotating and
+revoking need the manage permission, and Edit mode.
+
 <Steps>
   <Step title="Register the gateway">
-    From the next platform release, open **Settings → Network gateway** in the
-    console, add a gateway with a name, and copy the token. It is shown once. A
-    gateway without a token still relays, and the console shows it as **Not
+    In the console, add a gateway with a name and copy the token. It is shown once.
+    A gateway without a token still relays, and the console shows it as **Not
     registered**.
   </Step>
 
@@ -202,6 +223,10 @@ user name, password or path.
 | Windows, after install | The string value `GatewayURL` in `HKLM\SOFTWARE\Blindsight` (the 64-bit registry view), from Group Policy or your management tool |
 | macOS | The key `GatewayURL` in the `dev.blindsight` configuration profile, pushed as a **device** profile |
 
+In the console, **Manual install** has a **Through a gateway** option that adds the
+address to the command it shows, for the Windows installer and the Mac package. The
+Mac disk image reads no profile, so it cannot take a gateway: use the package.
+
 When `GatewayURL` is set:
 
 - every call from the agent to the Blindsight hosts goes **only** through the
@@ -286,12 +311,13 @@ agent sees is Blindsight's, unless your proxy replaces it.
   `platform_unreachable` (two heartbeats in a row did not reach Blindsight),
   `token_rejected` (rotate the token in the console), or `draining` (shutting down).
   Set `GATEWAY_REQUIRE_REGISTRATION=1` to make an unregistered gateway answer `503`.
-- From the next platform release, **Settings → Network gateway** shows the gateway's state, its last heartbeat, its
-  version and whether it is the current one, its health, and how many laptops it
-  served in 24 hours.
-- The same page shows how many devices reach Blindsight through each gateway,
-  through another proxy, or directly. This needs desktop 3.0.0: a device on
-  desktop 2.1.5 is counted as **not reported yet**, never as 0.
+- **Protect → People and devices → Device settings → Egress gateway** lists your gateways with their
+  status and the reason, the devices that reach Blindsight through each, how many
+  connections it turned away in 24 hours, its version and whether a newer one exists,
+  and when it last reported. Select a row to see its health, what it turned away,
+  and its devices. **Rotate token** and **Revoke** are in the open row.
+- The device count needs desktop 3.0.0: a device on desktop 2.1.5 is counted as
+  **not reported yet**, never as 0.
 - `GET /metrics` is Prometheus text: open and total tunnels by host and outcome,
   refusals by reason, bytes by host, connect time, distinct laptops in 24 hours, and
   whether the platform and your proxy are reachable.

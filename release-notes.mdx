@@ -28,6 +28,15 @@ Each entry below is one release, newest first. Agent releases are named
     left out for those two. On service alerts the `cn2` field now carries `riskModel`.
     Filters that match on the old values need the new ones added.
   - **Pilot evidence.** The `by_category` figures gain a `not_assessed` entry.
+  - **Egress gateway page.** Set up a gateway step by step and download its settings
+    file. The page lists your gateways and, per gateway, shows its health, the devices
+    that use it and what it turned away. Rotate a token or revoke a gateway from the
+    same row. See [Egress gateway](/endpoint/plan/gateway).
+  - **Manual install through a gateway.** Manual install can add your gateway address to
+    the Windows installer command and to the Mac package. The Mac disk image cannot take
+    a gateway.
+  - **Intune views in the sidebar.** Devices, Deployment and Connection are now listed
+    under Intune in the sidebar instead of tabs on the page.
   - **Plan and region.** You can set the plan a service is used on and the data region
     you chose for it. A field you leave out of a governance update keeps its stored
     value, and a field you send as null is cleared.
