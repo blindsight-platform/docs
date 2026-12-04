@@ -160,7 +160,7 @@ last. For a proxy named in the system settings or reached through a PAC file, th
 agent signs in silently with Kerberos. It never signs in to a proxy found only by
 WPAD. With a TLS-inspecting proxy, it accepts a root your administrator trusts on the
 Mac. The [egress gateway](/endpoint/plan/gateway) works through the `GatewayURL`
-setting.
+setting or a PAC rule.
 
 **Desktop 2.1.5, the current release.** On Windows the agent's calls follow the
 machine's proxy, except pausing protection and the diagnostics connectivity check,
@@ -174,8 +174,8 @@ Two ways to make one exit point the only route to Blindsight:
 | | Your own proxy | The Blindsight egress gateway |
 | - | -------------- | ----------------------------- |
 | What it is | Your existing proxy, with a PAC rule for the two Blindsight hosts | A small pass-through proxy you run in your network. See [Egress gateway](/endpoint/plan/gateway). |
-| Windows | Desktop 3.0.0 | Desktop 3.0.0, with a PAC rule or the `GatewayURL` setting |
-| macOS | Desktop 3.0.0 | Desktop 3.0.0, with the `GatewayURL` setting |
+| Windows | Desktop 3.0.0 | Desktop 3.0.0, with the `GatewayURL` setting or a PAC rule |
+| macOS | Desktop 3.0.0 | Desktop 3.0.0, with the `GatewayURL` setting or a PAC rule |
 | Can read the agent's traffic | Only if your proxy inspects TLS. Exempt the Blindsight hosts. | No. It never decrypts. |
 
 **With your own proxy:**

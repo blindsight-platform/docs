@@ -1,0 +1,353 @@
+---
+title: "Run and troubleshoot the gateway"
+description: "Check that the egress gateway works, what happens when it is down, how to upgrade it, rotate its token, read its logs and metrics, remove it, and fix common problems."
+---
+
+## Check that it works
+
+Do these in order after the install. Replace `gw.example.internal` with your
+gateway's name.
+
+<Steps>
+  <Step title="The container is healthy">
+    | Runtime | Command | Expected |
+    | ------- | ------- | -------- |
+    | Podman | `U podman healthcheck run blindsight-gateway ; echo $?` | `0` |
+    | Docker | `sudo docker inspect --format '{{.State.Health.Status}}' blindsight-gateway` | `healthy` |
+    | OpenShift | `oc get pods -n blindsight-gateway` | 2 pods, `1/1`, `Running` |
+
+    (`U` is the helper from the [Podman install](/endpoint/plan/gateway-install#podman-on-rhel-9).)
+  </Step>
+
+  <Step title="The health page answers">
+    From a machine in `GATEWAY_ADMIN_CIDRS`:
+
+    ```bash
+    curl -s http://gw.example.internal:9090/healthz
+    ```
+
+    Expected, on one line:
+
+    ```json
+    {"status":"ok","reasons":[],"version":"1.0.0","uptime_seconds":312,"upstream":{"configured":false,"reachable":null},"platform":{"registered":true,"reachable":true},"tunnels_open":0}
+    ```
+
+    - `403 Forbidden`: your address is not in `GATEWAY_ADMIN_CIDRS`. A request from
+      the gateway host itself arrives as the host's own address on Podman, and as the
+      bridge address `172.x.0.1` on Docker, not as `127.0.0.1`.
+    - `"platform":{"registered":false}` and `"reasons":["not_registered"]`: no token is
+      set.
+    - `"platform":{"reachable":false}`: the heartbeat did not reach Blindsight. See
+      [Troubleshooting](#troubleshooting).
+  </Step>
+
+  <Step title="The relay works from a laptop network">
+    From a machine in `GATEWAY_CLIENT_CIDRS`:
+
+    ```bash
+    curl -sS -x http://gw.example.internal:3128 -o /dev/null -w '%{http_code}\n' https://downloads.blindsight.io/
+    curl -sS -x http://gw.example.internal:3128 -o /dev/null https://example.com/
+    ```
+
+    Expected:
+
+    - the first prints an HTTP status code, such as `200` or `403`: that is the
+      Blindsight site's own answer, and it means the tunnel works;
+    - the second fails with `CONNECT tunnel failed, response 403`: the gateway
+      refused a host that is not on its list, as it should.
+
+    On Windows, use `curl.exe` and `-o NUL`. If the first command also fails with
+    `CONNECT tunnel failed`, the gateway log line for it names the reason.
+  </Step>
+
+  <Step title="The console shows it working">
+    Open **People and devices → Device settings → Egress gateway**. Within a minute
+    of the start, the gateway reads **Waiting for devices** (it reports, and no
+    device uses it yet). After you point a device at it, it reads **Working**.
+  </Step>
+
+  <Step title="One device goes through it">
+    Point one device at the gateway (see
+    [Point devices at the gateway](/endpoint/plan/gateway-devices)). Within a minute
+    or two the gateway log shows `tunnel` lines from that laptop's address to
+    `platform.blindsight.io` with `"outcome":"ok"`, and the gateway's row lists the
+    device under **Devices through it**.
+  </Step>
+</Steps>
+
+## What the console shows
+
+The **Egress gateway** page has a figures row (gateways working, devices through a
+gateway, connections turned away in 24 hours) and one row per gateway. A row opens in
+place with the details: whether it reaches Blindsight, the outbound proxy, up since,
+version, what it turned away in 24 hours by reason, the devices through it, and its
+copies.
+
+| State | What it means | What to do |
+| ----- | ------------- | ---------- |
+| **Waiting for check-in** | Registered, never reported | Start it with its `gateway.env`. It reports within a minute of starting. |
+| **Waiting for devices** | Reports, but no device used it | Point devices at it with `GatewayURL`. |
+| **Working** | Reports, and devices go through it | Nothing |
+| **Not working** | It reports a problem: its proxy asks for a sign-in, it cannot reach your proxy, it cannot reach Blindsight, or it says it is unavailable | Follow the sentence on the row, then [Troubleshooting](#troubleshooting). |
+| **Not reporting** | No heartbeat for 5 minutes | Check that it runs and can reach Blindsight, or your proxy. Its token may also have been rotated. |
+| **Revoked** | Its token was revoked | Register a new gateway. A revoked gateway cannot be restored. |
+
+A gateway without a token is not listed at all: it never reports. Its own `/healthz`
+says `not_registered`.
+
+The **Version** fact says when a newer gateway version exists. Each copy that shares
+a token is listed under **Copies of this gateway**, by its `GATEWAY_INSTANCE_ID`. A
+copy that stopped, for example an old container after a restart, stays listed for
+24 hours.
+
+## If the gateway is down
+
+The agent never goes around the gateway: with `GatewayURL` set it has no other way to
+reach Blindsight. While no gateway answers:
+
+- **The person notices nothing in normal use.** Protection on the device keeps
+  running from the policy it already holds. AI traffic is inspected on the device as
+  before, and nothing is blocked because of the outage.
+- **Calls to Blindsight wait and retry:** the heartbeat, policy updates, events,
+  update downloads and pause requests.
+- **Cloud scans of text,** when your workspace sends text to be checked, also travel
+  through the gateway. They follow the fail mode your policy states (see
+  [Policies](/endpoint/policies)): **Send anyway** lets the request continue and
+  records it as not inspected; **Stop** blocks that request until the gateway answers.
+  Where no fail mode is stated, the agent sends anyway. If you state **Stop**, run two
+  gateways.
+- **The console** shows the gateway **Not reporting** after 5 minutes without a
+  heartbeat, and each device **Offline** after 5 minutes of silence.
+
+**Recovery.** When the gateway answers again, each device reports within about one
+heartbeat (about a minute) and picks up any new policy, with no restart. The gateway
+itself comes back by itself:
+
+| Event | Podman (`Restart=always`) | Docker (`unless-stopped`) | OpenShift |
+| ----- | ------------------------- | ------------------------- | --------- |
+| The process crashes | New container in about 5 seconds | Restarted in about 1 second | Pod restarted; the other pod keeps serving |
+| The host reboots | Back and healthy about 1 minute after boot (needs lingering) | Back after boot (needs `systemctl enable docker`) | Pods rescheduled |
+| You stop it on purpose | Stays stopped until `systemctl --user start` | Stays stopped after `docker stop` or `docker kill` | Not applicable |
+
+Run two gateways on two hosts, behind your internal TCP load balancer or listed in
+your PAC file, so one failure leaves a working path.
+
+## Upgrade
+
+When a new version is published, the console's **Version** fact says the running one
+is outdated. Download and [verify](/endpoint/plan/gateway-install#download-and-verify-the-package)
+the new package first. With two copies, upgrade one at a time and check that devices
+still report before you do the second. On stop, the gateway drains open tunnels for
+up to 25 seconds, and the agent retries.
+
+**Podman:**
+
+```bash
+U podman load -i /home/blindsight-gw/blindsight-gateway-<new version>.tar.gz
+sudoedit /home/blindsight-gw/.config/containers/systemd/blindsight-gateway.container   # Image=localhost/blindsight-gateway:<new version>
+U systemctl --user daemon-reload
+U systemctl --user restart blindsight-gateway.service
+```
+
+**Docker:**
+
+```bash
+sudo docker load -i blindsight-gateway-<new version>.tar.gz
+sudoedit /opt/blindsight-gateway/compose.yaml      # image: blindsight-gateway:<new version>
+cd /opt/blindsight-gateway && sudo docker compose up -d
+```
+
+With `docker run`: `sudo docker rm -f blindsight-gateway`, then run the same command
+with the new tag.
+
+**OpenShift:** push the new image as in the install, then:
+
+```bash
+oc set image deploy/gateway gateway=image-registry.openshift-image-registry.svc:5000/blindsight-gateway/blindsight-gateway:<new version> -n blindsight-gateway
+oc rollout status deploy/gateway -n blindsight-gateway
+```
+
+The Deployment replaces one pod at a time.
+
+**To go back,** set the previous tag the same way and restart. Keep the previous
+image loaded until the new one has run for a while.
+
+Compare the new package's `gateway.env`, unit, compose and manifest files with
+yours, in case a new setting or option was added.
+
+## Rotate the token
+
+Rotate when the token may have leaked, when someone who saw it leaves, or on your own
+schedule.
+
+<Steps>
+  <Step title="Rotate in the console">
+    Open the gateway's row on the **Egress gateway** page (in **Edit**), and select
+    **Rotate token**. The new token is shown once. The old one stops working at once.
+  </Step>
+  <Step title="Put it on the gateway">
+    Replace the `GATEWAY_TOKEN=` line in `gateway.env` with the new one, then restart:
+
+    - Podman: `U systemctl --user restart blindsight-gateway.service`
+    - Docker: `cd /opt/blindsight-gateway && sudo docker compose up -d --force-recreate`
+      (with `docker run`: remove the container and run it again; a plain
+      `docker restart` keeps the old settings)
+    - OpenShift: recreate the Secret from a file, then
+      `oc rollout restart deploy/gateway -n blindsight-gateway`
+  </Step>
+  <Step title="Check">
+    The gateway reports again within a minute and reads **Working** or **Waiting for
+    devices**.
+  </Step>
+</Steps>
+
+Until you restart it with the new token, the gateway **keeps relaying**: devices are
+not affected. It only stops reporting. Its log shows `heartbeat_rejected`, its
+`/healthz` lists `token_rejected`, and after 5 minutes the console shows it
+**Not reporting**.
+
+**Revoke** a gateway you no longer run. Revoking cannot be undone, and a revoked
+gateway can no longer report. Devices that use it keep working only while it runs.
+
+## Logs
+
+| Runtime | Command |
+| ------- | ------- |
+| Podman 4.9 and 5 | `U podman logs blindsight-gateway` |
+| Podman 4.4 | `sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service -n 50 --no-pager` (as an administrator) |
+| Docker | `sudo docker logs blindsight-gateway` |
+| OpenShift | `oc logs deploy/gateway -n blindsight-gateway` |
+
+The log is one JSON object per line. It never holds a token, text or a URL path,
+because the gateway never reads inside a tunnel. One line per tunnel, written when
+the tunnel ends:
+
+```json
+{"time":"2026-12-04T09:15:02.481Z","event":"tunnel","client":"10.20.31.7","host":"platform.blindsight.io","port":443,"outcome":"ok","reason":null,"bytes_up":5120,"bytes_down":18432,"duration_ms":842}
+```
+
+| Field | Meaning |
+| ----- | ------- |
+| `client` | The laptop's address, as the gateway sees it |
+| `host`, `port` | What the laptop asked for |
+| `outcome` | `ok`, `refused` (by the gateway's rules), `failed` (allowed, but the onward connection failed), `idle` (closed after the idle time), or `error` (the connection broke) |
+| `reason` | Why, when the outcome is not `ok`. See [Troubleshooting](#troubleshooting). |
+| `bytes_up`, `bytes_down` | Bytes from and to the laptop |
+| `duration_ms` | How long the tunnel was open |
+| `upstream_status` | The HTTP status your proxy answered, when it refused |
+
+Other events:
+
+| Event | Meaning |
+| ----- | ------- |
+| `started` | The settings it read. The first line. |
+| `not_registered` | No token: relaying, not reporting |
+| `heartbeat_failed` | A heartbeat did not reach Blindsight. `reason` and `consecutive` say why and how many in a row. |
+| `heartbeat_rejected` | Blindsight did not accept the token. Rotate it and update `gateway.env`. |
+| `draining`, `stopped` | A stop: open tunnels finish for up to 25 seconds |
+| `config_error` | A wrong setting. The message names it, and the process exits with code 64. |
+| `start_failed` | A listening port could not be opened |
+
+## Metrics
+
+`GET http://gw.example.internal:9090/metrics` returns Prometheus text, to any address
+in `GATEWAY_ADMIN_CIDRS`. Scrape it from your monitoring.
+
+| Metric | Type | Meaning |
+| ------ | ---- | ------- |
+| `gateway_info{version}` | gauge | The version |
+| `gateway_uptime_seconds` | gauge | Seconds since start |
+| `gateway_tunnels_open` | gauge | Tunnels open now |
+| `gateway_tunnels_total{host,outcome}` | counter | Finished tunnels by host and outcome |
+| `gateway_refusals_total{reason}` | counter | Requests refused by the gateway's rules |
+| `gateway_failures_total{reason}` | counter | Allowed requests that could not be connected |
+| `gateway_bytes_total{host,direction}` | counter | Bytes relayed; `up` is from the laptop |
+| `gateway_connect_seconds` | histogram | Time to open the onward connection |
+| `gateway_distinct_clients_24h` | gauge | Distinct laptop addresses in 24 hours |
+| `gateway_registered` | gauge | `1` when a token is set |
+| `gateway_platform_reachable` | gauge | `1` when the last heartbeat reached Blindsight |
+| `gateway_upstream_reachable` | gauge | `1` when your proxy accepted the last connection (only with a proxy) |
+
+Useful alerts: `gateway_platform_reachable == 0`, `gateway_upstream_reachable == 0`, a
+rise in `gateway_failures_total`, or a rise in
+`gateway_refusals_total{reason="client_not_allowed"}` after a network change.
+
+## Remove the gateway
+
+<Warning>
+  First move devices off the gateway: remove `GatewayURL` (or the PAC rule), and
+  reopen the direct path or another route. A device whose `GatewayURL` points at a
+  gateway that is gone cannot reach Blindsight.
+</Warning>
+
+**Podman:**
+
+```bash
+U systemctl --user stop blindsight-gateway.service
+sudo rm /home/blindsight-gw/.config/containers/systemd/blindsight-gateway.container
+U systemctl --user daemon-reload
+U podman rmi localhost/blindsight-gateway:1.0.0 localhost/blindsight-gateway:dev
+sudo loginctl disable-linger blindsight-gw
+sudo userdel -r blindsight-gw      # removes the home folder, gateway.env with it
+```
+
+**Docker:**
+
+```bash
+cd /opt/blindsight-gateway && sudo docker compose down      # or: sudo docker rm -f blindsight-gateway
+sudo docker image rm blindsight-gateway:1.0.0 blindsight-gateway:dev
+sudo rm -r /opt/blindsight-gateway
+```
+
+**OpenShift:**
+
+```bash
+oc delete project blindsight-gateway
+```
+
+Then close the firewall rules for 3128 and 9090, and **revoke** the gateway in the
+console.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| ------- | ----- | --- |
+| The Podman service fails with `status=127` and no log | `Network=pasta` without the `passt` package | `sudo dnf install -y passt`, then start the service again. Or use `Network=slirp4netns:port_handler=slirp4netns` or `Network=host`. |
+| The Podman service fails with exit code 125 on Podman 4.4 | `EnvironmentFile=` uses `%h`, which Podman 4.4 does not expand | Write the absolute path, as in the supplied unit. |
+| A `podman` command run through `sudo -u` stops at once | Your working directory (for example your own home) is one the service user cannot read | Use the `U` helper, which runs `cd /` first. |
+| `podman logs` says "passthrough log driver" | Podman 4.4 sends the log to the journal | `sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service` |
+| The rootless container does not start: "controller `cpu` is not available" | A CPU limit without the cpu controller delegated | Install `user-delegate-cpu.conf`, or remove the CPU limit. See [A CPU limit on Podman](/endpoint/plan/gateway-install#a-cpu-limit-on-podman-optional). |
+| `firewall-cmd: command not found` | firewalld is not installed (common on cloud images) | Nothing to do on the host. Open 3128 and 9090 in your network firewall or security group. |
+| The container restarts every few seconds; the log has `config_error` | A setting is wrong | Fix the variable the message names. See [Gateway settings](/endpoint/plan/gateway-settings). |
+| OpenShift pods loop in `CrashLoopBackOff`, `config_error` on `GATEWAY_PORT` | `enableServiceLinks` is not `false` | Set `enableServiceLinks: false` in the Deployment. |
+| OpenShift pods restart forever; probes get `403` | Probes changed to `httpGet` | Use the exec probes from the supplied manifest. |
+| OpenShift: the token is `REPLACE-WITH-THE-GATEWAY-TOKEN` | `oc apply` of a file that still has the `Secret` document | Delete the `Secret` document from the file, recreate the Secret from a file, and restart. |
+| Every laptop shows as `10.0.2.100` in the log, and all are refused | Rootless Podman 4.x with slirp4netns | Keep `Network=pasta` (needs `passt`), or use `slirp4netns:port_handler=slirp4netns` or `Network=host`. |
+| Every laptop shows as `172.17.0.1` | Rootless Docker with its default port driver | Set `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns`. See [Docker pitfalls](/endpoint/plan/gateway-install#docker-pitfalls). |
+| Every laptop shows as one or a few load balancer or VPN addresses | The load balancer or VPN concentrator replaces the address | Use an address-keeping load balancer (`externalTrafficPolicy: Local`, internal NLB), or add those addresses to `GATEWAY_CLIENT_CIDRS` and raise `GATEWAY_MAX_PER_CLIENT`. |
+| `403 Forbidden` on port 9090 | The asking address is not in `GATEWAY_ADMIN_CIDRS` (default: the gateway host only) | Add your admin network. |
+| A `curl` from the gateway host itself to port 9090 is refused | The request arrives as the host's own address (Podman) or the Docker bridge address, not `127.0.0.1` | Use `podman healthcheck run` or `docker inspect`, or add the host's address to `GATEWAY_ADMIN_CIDRS`. |
+| A firewall rule on 3128 or 9090 has no effect on Docker | Docker publishes ports ahead of ufw and firewalld | Rely on the gateway's CIDR lists, publish on one address, or add a `DOCKER-USER` rule with `--ctdir ORIGINAL`. |
+| `403 client_not_allowed` | The laptop's address is outside `GATEWAY_CLIENT_CIDRS`, or something hides it | Add the range. If every laptop has the same address, see the rows above. |
+| `client_not_allowed` every 20 seconds from one address on OpenShift | The liveness check, from the node's management address | Expected. Ignore it. |
+| `403 not_allowed_host` | The laptop asked for a host that is not on the list | Check that your PAC sends only the Blindsight hosts to the gateway. For Macs, set `GATEWAY_ALLOW_CLOUDFLARE=1`. |
+| `403 not_443` | A port other than 443 | Only port 443 is relayed. |
+| `405 method_not_allowed` | A plain HTTP request instead of `CONNECT` | Something is using the gateway as a web proxy. Only the agent's HTTPS calls belong here. |
+| `407 auth_required` | `GATEWAY_INBOUND_BASIC_FILE` is set | Remove it. The agent never sends credentials to the gateway. |
+| `403 private_target` | A Blindsight name resolved to a private address: split-horizon DNS or a DNS filter on the gateway host | Let the gateway host resolve the public addresses. |
+| The tunnel opens and closes at once (`sni_mismatch`, `sni_missing`) | Something between the laptop and the gateway rewrites the TLS handshake, or the client is not the Blindsight agent | Exempt the path from TLS inspection. |
+| `503 limit` | Too many open tunnels from one address (64 by default) | Raise `GATEWAY_MAX_PER_CLIENT` for a NAT or VDI address. |
+| `502 upstream_unreachable` | The gateway cannot connect to your proxy | Check the proxy address, port and firewall. |
+| `502 upstream_407` | Your proxy wants a sign-in the gateway does not have, or has wrong | Give the gateway an address exception on the proxy, or correct the Basic credentials. |
+| `502 upstream_refused` | Your proxy refused the `CONNECT` (`upstream_status` says how) | Allow the two Blindsight hosts for the gateway on your proxy. |
+| `504 connect_timeout` or `upstream_timeout` | Blindsight or your proxy did not answer in 10 seconds | Check the outbound path. |
+| `502 dns_failed` | The gateway host cannot resolve the Blindsight name | Fix DNS on the gateway host, or use an outbound proxy. |
+| `connection_error` now and then on an otherwise working gateway | A client closed its connection early | Harmless when it is occasional. |
+| `/healthz` lists `platform_unreachable`; the console shows **Not working** or **Not reporting** | Two heartbeats in a row did not reach `platform.blindsight.io` | Check the firewall, the proxy exception, DNS, and the host's clock. |
+| The log has `heartbeat_rejected`; `/healthz` lists `token_rejected` | The token was rotated or revoked, or mistyped | Put the current token in `gateway.env` and restart. |
+| The gateway is not in the console | It has no token, so it never reports | Register it and set `GATEWAY_TOKEN`. |
+| A device reads **Offline** after you set `GatewayURL` | It cannot reach the gateway, or the value is wrong | Check the value (with `http://` and `:3128`), that the device resolves the name, and that 3128 is open from its network. On Windows, look for `gateway_setting_invalid` in `install-status.json`. |
+| A device reads **Offline** once the direct path is blocked | The device is not pointed at the gateway, or runs desktop 2.1.5 | Set `GatewayURL`, or check its PAC. Update it to desktop 3.0.0. |
+| AI traffic fails after a proxy change on the device | A machine-wide `HTTPS_PROXY` or fixed proxy points at the gateway | Remove it. Use `GatewayURL` or a PAC rule for the Blindsight hosts only. |
+| `curl` through the gateway fails with `connection_error` on Windows | `curl.exe` checks certificate revocation, which may be blocked | Add `--ssl-no-revoke` to the test. The agent is not affected. |
+| `Flow 0 (TCP connection): shutdown() failed` in the journal on Podman 4.4 | A message from pasta | Harmless. |

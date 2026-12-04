@@ -1,0 +1,519 @@
+---
+title: "Install the gateway"
+description: "Download and verify the egress gateway package, register the gateway in the console, then install it step by step with Podman, Docker or OpenShift."
+---
+
+This page takes you from nothing to a running gateway. For what the gateway is and
+the firewall rules, see [Egress gateway](/endpoint/plan/gateway). For every
+setting, see [Gateway settings](/endpoint/plan/gateway-settings).
+
+## Before you start
+
+Write these down. The console asks for them, and they go into `gateway.env`.
+
+| Value | Example | Where it goes |
+| ----- | ------- | ------------- |
+| The name or address devices use to reach the gateway | `gw.example.internal` | `GATEWAY_PUBLIC_NAME`, and the devices' `GatewayURL` |
+| Your laptop and VDI networks | `10.20.0.0/16` | `GATEWAY_CLIENT_CIDRS` |
+| Your admin and monitoring networks, for port 9090 | `10.99.0.0/24` | `GATEWAY_ADMIN_CIDRS` |
+| Your outbound proxy, only if the gateway must use one | `http://proxy.example.internal:8080` | `GATEWAY_UPSTREAM_PROXY` |
+| Whether many virtual desktops share one outgoing address (NAT) | Yes or no | `GATEWAY_MAX_PER_CLIENT=256` when yes |
+| Where it runs | Podman on RHEL 9, Docker, or OpenShift 4 | The install section below |
+
+Create a DNS record for the name devices use, pointing at the gateway host (or, on
+OpenShift, at the load balancer address). Devices must be able to resolve it.
+
+## Download and verify the package
+
+<Steps>
+  <Step title="Download">
+    Download the package from `downloads.blindsight.io`. It holds the image, a
+    guide, the setup files for Podman, Docker and OpenShift, and a signed list of
+    checksums:
+
+    | File | Link |
+    |---|---|
+    | Package (about 91 MB, the main download) | [blindsight-gateway-1.0.0-package.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz) |
+    | Checksum of the package | [blindsight-gateway-1.0.0-package.tar.gz.sha256](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256) |
+    | The image alone | [blindsight-gateway-1.0.0.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0.tar.gz) |
+    | Signed checksum list | [SHA256SUMS](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS), [SHA256SUMS.sig](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS.sig) |
+    | Signing key | [blindsight-delivery.pub](https://downloads.blindsight.io/gateway/1.0.0/blindsight-delivery.pub) |
+
+    The **Egress gateway** page in the console shows the same links and the
+    fingerprint of the signing key. If the gateway host has no internet access,
+    download on another machine and copy the file across.
+
+    ```bash
+    curl -fLO https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz
+    tar -xzf blindsight-gateway-1.0.0-package.tar.gz && cd blindsight-gateway-1.0.0
+    ```
+
+    The folder holds:
+
+    | File | What it is |
+    | ---- | ---------- |
+    | `blindsight-gateway-1.0.0.tar.gz`, `blindsight-gateway-1.0.0.tar` | The image, gzipped (45 MB) and plain (130 MB). `podman load` and `docker load` read either. |
+    | `README.md` | The delivery guide |
+    | `podman/blindsight-gateway.container`, `podman/gateway.env`, `podman/user-delegate-cpu.conf` | Quadlet unit, settings file, and an optional CPU delegation file |
+    | `docker/compose.yaml`, `docker/gateway.env` | Compose file and settings file |
+    | `openshift/gateway.yaml` | ConfigMap, Secret, Deployment, Services, PodDisruptionBudget and NetworkPolicy |
+    | `SHA256SUMS`, `SHA256SUMS.sig`, `blindsight-delivery.pub` | The checksums of every file, their signature, and the key that checks it |
+    | `signing/` | The scripts Blindsight used to sign. You do not run them. |
+  </Step>
+
+  <Step title="Verify">
+    Run these in the unpacked folder, before you copy or load anything. You need
+    OpenSSL 3 (RHEL 9 and Ubuntu 24.04 have it).
+
+    ```bash
+    # 1. The key is Blindsight's: compare the output with the fingerprint in the console
+    openssl pkey -pubin -in blindsight-delivery.pub -outform DER | openssl dgst -sha256
+    # 2. The checksum list is signed by Blindsight
+    openssl pkeyutl -verify -pubin -inkey blindsight-delivery.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+    # 3. Every file matches the list (on macOS: shasum -a 256 -c SHA256SUMS)
+    sha256sum -c SHA256SUMS
+    ```
+
+    Expected output:
+
+    - step 1 prints a SHA-256 value that matches the fingerprint the console shows;
+    - step 2 prints `Signature Verified Successfully`;
+    - step 3 prints one line per file, each ending in `: OK`, and no line says
+      `FAILED`.
+
+    Never use a file whose signature or checksum fails. Do not edit a file before
+    you have verified it. Edit copies, and keep the folder as delivered so that you
+    can repeat the check later.
+  </Step>
+</Steps>
+
+## Register the gateway in the console
+
+Registering gives the gateway a token. The gateway uses the token only to send its
+heartbeat, so the console can show whether it works. The token opens nothing else.
+
+You need a role with the permission **Manage the Blindsight Inspector**. A workspace
+can register up to 10 gateways.
+
+<Steps>
+  <Step title="Open the page">
+    In the console, open **People and devices → Device settings → Egress gateway**,
+    and switch the page to **Edit**. With no gateway yet, the page is the setup.
+    With one already, open **Add a gateway**.
+  </Step>
+  <Step title="Answer the questions">
+    - **Name it**: a **Gateway name** for the console, for example `Main site`; the
+      **Address devices use to reach it**, the name from
+      [Before you start](#before-you-start), for example `gw.example.internal` (add
+      a port only if devices reach it on a port other than 3128); and **Where it
+      runs**: Podman on RHEL, Docker, or OpenShift.
+    - **Device networks**: your laptop and VDI ranges. The field starts with every
+      private range; narrow it.
+    - **Admin network**: optional. Empty means only the gateway host may read port 9090.
+    - **Outbound proxy**: optional, as `http://host:port`. The console does not take
+      a user name or password here. If your proxy needs Basic credentials, add them
+      to the file by hand afterwards; see
+      [Gateway settings](/endpoint/plan/gateway-settings#outbound-proxy).
+    - **Virtual desktops share one outgoing address**: tick it if many sessions
+      leave through one NAT address.
+  </Step>
+  <Step title="Create gateway.env">
+    Select **Create gateway.env**. This registers the gateway and puts its token in
+    the file.
+
+    <Warning>
+      The token is shown **once**. Copy or download `gateway.env` now. If you lose
+      it, rotate the token (see [Rotate the token](/endpoint/plan/gateway-operate#rotate-the-token)).
+    </Warning>
+
+    The page then shows the commands, the firewall rules and the `GatewayURL` value,
+    all filled in from your answers. The copy button at the end gives every step as
+    text for a change ticket, without the token.
+  </Step>
+</Steps>
+
+The file looks like this:
+
+```bash
+GATEWAY_TOKEN=rsgw_...
+GATEWAY_PUBLIC_NAME=gw.example.internal
+GATEWAY_CLIENT_CIDRS=10.20.0.0/16
+GATEWAY_ADMIN_CIDRS=10.99.0.0/24,127.0.0.1/32
+```
+
+The console always adds `127.0.0.1/32` to the admin networks, so the container's own
+health check can read `/healthz`. Keep it.
+
+The gateway appears in the console as **Waiting for check-in** until its first
+heartbeat, which comes within a minute of starting.
+
+<Note>
+  A gateway started with no token still relays. It does not report, so it does not
+  appear in the console, and its own `/healthz` and log say `not_registered`. Add a
+  token when you are ready, and restart it.
+</Note>
+
+## Podman on RHEL 9
+
+Rootless Podman, run by systemd as a dedicated service user. Tested on Podman 4.4, 4.9
+and 5.x on RHEL 9.
+
+The unit file uses the path `/home/blindsight-gw/blindsight-gateway/gateway.env`. If
+you name the service user differently, change the `EnvironmentFile=` line in
+`podman/blindsight-gateway.container` and every path below to that user's home.
+Podman 4.4 does not expand `%h` in that line, so the path must be written out.
+
+<Steps>
+  <Step title="Prepare the host">
+    As an administrator, in the unpacked package folder:
+
+    ```bash
+    sudo useradd --create-home blindsight-gw
+    sudo loginctl enable-linger blindsight-gw   # starts the user's service manager at boot, with no login
+    sudo dnf install -y passt                   # required: the unit uses Network=pasta
+    podman --version                            # 4.4 or later
+    ```
+
+    If firewalld is running (`systemctl is-active firewalld` prints `active`), open
+    the two ports:
+
+    ```bash
+    sudo firewall-cmd --permanent --add-port=3128/tcp --add-port=9090/tcp && sudo firewall-cmd --reload
+    ```
+
+    On cloud images firewalld is often not installed. Then this command fails with
+    "command not found", and your network firewall or security group does the job.
+  </Step>
+
+  <Step title="Install the files">
+    ```bash
+    sudo -u blindsight-gw mkdir -p -m 700 /home/blindsight-gw/blindsight-gateway
+    sudo -u blindsight-gw mkdir -p /home/blindsight-gw/.config/containers/systemd
+    sudo install -o blindsight-gw -m 600 /path/to/your/gateway.env /home/blindsight-gw/blindsight-gateway/gateway.env
+    sudo install -o blindsight-gw -m 644 podman/blindsight-gateway.container /home/blindsight-gw/.config/containers/systemd/
+    sudo install -o blindsight-gw -m 644 blindsight-gateway-1.0.0.tar.gz /home/blindsight-gw/
+    ```
+
+    Use the `gateway.env` the console made. If you write it by hand, start from
+    `podman/gateway.env` in the package and edit it with
+    `sudoedit /home/blindsight-gw/blindsight-gateway/gateway.env`. One `KEY=value`
+    per line, no quotes.
+
+    To keep port 9090 off the laptop network, edit the unit and change
+    `PublishPort=9090:9090` to `PublishPort=<management address>:9090:9090`, for
+    example `PublishPort=10.99.0.5:9090:9090`.
+  </Step>
+
+  <Step title="Load the image and start the service">
+    Define a helper that runs a command as the service user. The `cd /` matters:
+    Podman stops when its working directory is one the service user cannot read,
+    such as your own home.
+
+    ```bash
+    U() { (cd / && sudo -u blindsight-gw env XDG_RUNTIME_DIR=/run/user/$(id -u blindsight-gw) HOME=/home/blindsight-gw "$@"); }
+    U podman load -i /home/blindsight-gw/blindsight-gateway-1.0.0.tar.gz
+    U systemctl --user daemon-reload
+    U systemctl --user start blindsight-gateway.service
+    ```
+
+    Expected: `podman load` prints `Loaded image: localhost/blindsight-gateway:1.0.0`
+    (and the same image again as `:dev`). The start command prints nothing.
+
+    You do not need `systemctl enable`: the unit is wanted by `default.target`, so
+    it starts at boot.
+  </Step>
+
+  <Step title="Check it">
+    ```bash
+    U systemctl --user status blindsight-gateway.service --no-pager   # Active: active (running)
+    U podman ps                                                       # STATUS: Up ... (healthy), after about 30 seconds
+    U podman healthcheck run blindsight-gateway ; echo $?             # 0 means healthy
+    U podman logs blindsight-gateway | head -3                        # a "started" line
+    ```
+
+    On Podman 4.4, `podman logs` answers "passthrough log driver". Read the log as an
+    administrator instead:
+
+    ```bash
+    sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service -n 50 --no-pager
+    ```
+
+    The service user cannot read its own journal. The same command shows why a unit
+    failed to start.
+
+    Then do the checks in
+    [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
+  </Step>
+</Steps>
+
+### What the unit sets
+
+A non-root user inside (10001), a read-only root file system, all capabilities
+dropped, `no-new-privileges`, a 256 MB memory limit, a 35 second stop grace (the
+gateway drains open tunnels for up to 25 seconds), `Restart=always` with 5 seconds
+between tries, and the image's own health check, every 30 seconds.
+
+### The laptop's address on Podman
+
+`GATEWAY_CLIENT_CIDRS`, the per-address limit and the log all use the address the
+gateway sees. The unit sets `Network=pasta`, which keeps each laptop's real address.
+
+- Podman 5 uses pasta by default.
+- Rootless Podman 4.x defaults to slirp4netns, which shows **every laptop as
+  `10.0.2.100`**. A narrow `GATEWAY_CLIENT_CIDRS` then refuses every laptop with
+  `403 client_not_allowed`. Keep the `Network=pasta` line.
+- If you cannot install `passt`, use one of these instead. Both keep the real address:
+  - `Network=slirp4netns:port_handler=slirp4netns`, keeping the two `PublishPort` lines;
+  - `Network=host`, deleting the two `PublishPort` lines.
+- Never use plain `Network=slirp4netns`, and never leave the `Network` line out on
+  Podman 4.
+
+### A CPU limit on Podman (optional)
+
+A memory limit works rootless on RHEL 9 as it is. A CPU limit fails to start a rootless
+container ("controller `cpu` is not available") until the cpu controller is
+delegated to users:
+
+```bash
+sudo install -m 644 podman/user-delegate-cpu.conf /etc/systemd/system/user@.service.d/delegate.conf
+sudo systemctl daemon-reload
+sudo systemctl restart user@$(id -u blindsight-gw).service
+```
+
+Create the folder `/etc/systemd/system/user@.service.d` first if it does not exist.
+Then add `PodmanArgs=--cpus=0.5` to the unit, run `U systemctl --user daemon-reload`
+and `U systemctl --user restart blindsight-gateway.service`.
+
+## Docker
+
+Docker Engine 24 or later on Linux, 64-bit x86. Docker Compose v2 is optional: the
+`docker run` form does the same. Amazon Linux 2023's own `docker` package has no
+Compose plugin, so use `docker run` there.
+
+<Steps>
+  <Step title="Install the files">
+    As an administrator, in the unpacked package folder:
+
+    ```bash
+    sudo install -d -m 755 /opt/blindsight-gateway
+    sudo install -m 600 /path/to/your/gateway.env /opt/blindsight-gateway/gateway.env
+    sudo install -m 644 docker/compose.yaml /opt/blindsight-gateway/compose.yaml
+    ```
+
+    Use the `gateway.env` the console made, or start from `docker/gateway.env` and
+    edit it with `sudoedit /opt/blindsight-gateway/gateway.env`. One `KEY=value` per
+    line, no quotes.
+
+    To keep port 9090 off the laptop network, change `"9090:9090"` in
+    `compose.yaml` to `"<management address>:9090:9090"`, for example
+    `"10.99.0.5:9090:9090"` (with `docker run`: `-p 10.99.0.5:9090:9090`).
+  </Step>
+
+  <Step title="Load the image and start it">
+    ```bash
+    sudo docker load -i blindsight-gateway-1.0.0.tar.gz
+    sudo systemctl enable --now docker      # Docker must start at boot to bring the gateway back
+    cd /opt/blindsight-gateway && sudo docker compose up -d
+    ```
+
+    Expected: `docker load` prints `Loaded image: blindsight-gateway:1.0.0` (and
+    `blindsight-gateway:dev`, the same image; remove that tag with
+    `sudo docker image rm blindsight-gateway:dev` if you do not want it).
+
+    Without Compose, the same container:
+
+    ```bash
+    cd /opt/blindsight-gateway && sudo docker run -d --name blindsight-gateway \
+      --user 10001:10001 --env-file gateway.env --restart unless-stopped \
+      -p 3128:3128 -p 9090:9090 \
+      --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+      --stop-timeout 35 --memory 256m --memory-swap 256m --cpus 0.25 \
+      --log-driver json-file --log-opt max-size=20m --log-opt max-file=5 \
+      blindsight-gateway:1.0.0
+    ```
+  </Step>
+
+  <Step title="Check it">
+    ```bash
+    sudo docker ps                                                          # STATUS: Up ... (healthy), after about 30 seconds
+    sudo docker inspect --format '{{.State.Health.Status}}' blindsight-gateway   # healthy
+    sudo docker logs blindsight-gateway | head -3                           # a "started" line
+    ```
+
+    Do not test with `curl http://127.0.0.1:9090/healthz` on the host: Docker shows
+    that request as the bridge address `172.x.0.1`, and the gateway answers `403`.
+    Use `docker inspect`, or a request to the host's own address with that address
+    in `GATEWAY_ADMIN_CIDRS`.
+
+    Then do the checks in
+    [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
+  </Step>
+</Steps>
+
+### What the Docker files set
+
+The non-root user (10001), a read-only root file system, all capabilities dropped,
+`no-new-privileges`, 256 MB of memory with no swap on top, 0.25 vCPU (change `cpus`
+or `--cpus` to 0.5 for more headroom), a 35 second stop grace, `unless-stopped`, the
+image's own health check, and log files that rotate at 20 MB with five kept. There
+are no volumes.
+
+### Docker pitfalls
+
+- **The laptop's address.** Docker Engine as installed (root, default settings) keeps
+  each laptop's real address, and so do `"userland-proxy": false` and host
+  networking. **Rootless Docker does not**: it shows every laptop as `172.17.0.1`, so a
+  narrow `GATEWAY_CLIENT_CIDRS` refuses them all. On rootless Docker, create
+  `~/.config/systemd/user/docker.service.d/override.conf` with:
+
+  ```ini
+  [Service]
+  Environment="DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns"
+  ```
+
+  then run `systemctl --user daemon-reload && systemctl --user restart docker`. After
+  any change, check that a refused request from a laptop logs that laptop's address,
+  not a `172.x` one.
+- **The host firewall does not cover published ports.** Docker publishes 3128 and 9090
+  through its own iptables chains, ahead of ufw and firewalld. The gateway's own lists
+  (`GATEWAY_CLIENT_CIDRS`, `GATEWAY_ADMIN_CIDRS`) always apply. If your policy needs
+  the host to drop the connection too, publish on one address, or add a rule to the
+  `DOCKER-USER` chain, one per laptop range:
+
+  ```bash
+  sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 3128 --ctdir ORIGINAL ! -s 10.20.0.0/16 -j DROP
+  ```
+
+  Keep `--ctdir ORIGINAL`, or the replies are dropped too. Make the rule persistent
+  with your own tool.
+- **Restart behaviour.** `unless-stopped` starts the gateway again after a crash
+  (about one second), a restart of Docker, and a reboot (when the `docker` service is
+  enabled). It does not start it after `docker stop` or `docker kill`.
+- **Rootless Docker** works (tested on Docker 29, Ubuntu 24.04, with
+  `docker-ce-rootless-extras`, `uidmap`, `slirp4netns` and a service user with
+  lingering). Run the load and start commands as that user, with the paths in its
+  home. Mind the address setting above. A CPU limit needs the cpu controller
+  delegated, as for [Podman](#a-cpu-limit-on-podman-optional).
+
+## OpenShift 4
+
+The image runs under the `restricted-v2` security context with no extra grant: a user
+ID chosen by OpenShift with group 0, no capabilities, no privilege escalation, a
+read-only root file system. Use `openshift/gateway.yaml` from the package. It runs two
+pods on different nodes, with a disruption budget and a network policy.
+
+<Steps>
+  <Step title="Create the project and push the image">
+    From a workstation or bastion with Podman that can reach your registry:
+
+    ```bash
+    oc new-project blindsight-gateway
+    podman load -i blindsight-gateway-1.0.0.tar.gz
+    REG=$(oc get route default-route -n openshift-image-registry -o jsonpath='{.spec.host}')   # or your own registry
+    podman login -u "$(oc whoami)" -p "$(oc whoami -t)" "$REG"
+    podman tag localhost/blindsight-gateway:1.0.0 "$REG/blindsight-gateway/blindsight-gateway:1.0.0"
+    podman push "$REG/blindsight-gateway/blindsight-gateway:1.0.0"
+    ```
+
+    `oc get route default-route` returns nothing until a cluster administrator
+    enables the registry route once:
+
+    ```bash
+    oc patch configs.imageregistry.operator.openshift.io/cluster --type=merge -p '{"spec":{"defaultRoute":true}}'
+    ```
+
+    After that a project admin can push. `skopeo` does the same as a normal project
+    user:
+    `skopeo copy docker-archive:blindsight-gateway-1.0.0.tar docker://$REG/blindsight-gateway/blindsight-gateway:1.0.0`.
+    If you use your own registry, change the `image:` line in the manifest. Pin the
+    tag; never use `:latest`.
+  </Step>
+
+  <Step title="Create the token Secret">
+    Save only the token in a file, create the Secret from it, then delete the file,
+    so the token is not in your shell history or in the manifest:
+
+    ```bash
+    oc create secret generic gateway-token --from-file=GATEWAY_TOKEN=./token -n blindsight-gateway
+    rm ./token
+    ```
+
+    Then **delete the whole `Secret` document** (from `apiVersion: v1` /
+    `kind: Secret` to its `---`) from your copy of `openshift/gateway.yaml`.
+    Otherwise `oc apply` replaces your token with the placeholder. The console's
+    OpenShift file already leaves it out.
+  </Step>
+
+  <Step title="Fill in the manifest">
+    Use the console's filled-in file, or edit the package file:
+
+    - ConfigMap `gateway-config`: `GATEWAY_PUBLIC_NAME` (the load balancer's DNS
+      name), `GATEWAY_CLIENT_CIDRS`, `GATEWAY_ADMIN_CIDRS` (keep `127.0.0.1/32`:
+      the probes run inside the container), and the optional proxy and
+      `GATEWAY_MAX_PER_CLIENT` lines.
+    - Service `gateway`: `loadBalancerSourceRanges`, the same ranges as
+      `GATEWAY_CLIENT_CIDRS`. On AWS, uncomment the two annotations for an internal
+      Network Load Balancer.
+    - NetworkPolicy: the laptop ranges (and the load balancer's subnet) on 3128, the
+      admin ranges on 9090, and the outbound rule. For the outbound rule, change the
+      address and the port together: your proxy and its port, or with no proxy
+      `0.0.0.0/0` and port 443.
+
+    Check the file first:
+
+    ```bash
+    oc apply --dry-run=server -f gateway.yaml
+    ```
+  </Step>
+
+  <Step title="Apply and check">
+    ```bash
+    oc apply -f gateway.yaml
+    oc get pods -n blindsight-gateway                     # 2 pods, READY 1/1, STATUS Running
+    oc logs deploy/gateway -n blindsight-gateway | head -3   # a "started" line
+    oc get svc gateway -n blindsight-gateway              # EXTERNAL-IP: the address devices use
+    oc port-forward svc/gateway-admin 9090:9090 -n blindsight-gateway &
+    curl -s http://127.0.0.1:9090/healthz                 # {"status":"ok",...}
+    ```
+
+    Point the DNS name devices use at the `EXTERNAL-IP` of the `gateway` Service.
+  </Step>
+</Steps>
+
+### OpenShift pitfalls
+
+- **Keep `enableServiceLinks: false`.** Without it Kubernetes injects
+  `GATEWAY_PORT=tcp://<ip>:3128` and `GATEWAY_ADMIN_PORT=tcp://<ip>:9090` from the two
+  Services. Those are the gateway's own setting names, so the pods refuse to start
+  and loop in `CrashLoopBackOff`.
+- **Keep the exec probes.** Do not change them to `httpGet`. On OVN-Kubernetes (the
+  OpenShift 4 default) the kubelet reaches port 9090 from a management address in
+  the pod network, which the admin range refuses with `403`, and the pod restarts
+  forever.
+- **Expose 3128 on a plain TCP address.** An OpenShift Route does not carry a CONNECT
+  proxy. The manifest uses a `LoadBalancer` Service on TCP 3128 with
+  `externalTrafficPolicy: Local`, which keeps each laptop's real address on MetalLB,
+  F5 and similar. The load balancer must be **internal only**. A default AWS
+  `LoadBalancer` is a classic, internet-facing one that shows every laptop as the
+  balancer: use the internal NLB annotations. If your balancer replaces the address,
+  set `GATEWAY_CLIENT_CIDRS` to its subnets.
+- **NodePort instead.** With `type: NodePort` devices connect to a node port chosen by
+  the cluster (30000 to 32767, shown by `oc get svc gateway`), not to 3128. The
+  firewall rule and the devices' `GatewayURL` must use that port, for example
+  `http://node1.example.internal:32423`. Pin the port with `nodePort:` and set
+  `GATEWAY_PUBLIC_PORT` to it.
+- **The admin Service is `ClusterIP`.** Reach 9090 with `oc port-forward`, or add your
+  own internal `LoadBalancer` Service on 9090 with `loadBalancerSourceRanges` set to
+  the admin ranges.
+- **Settings are read at start.** After you change the ConfigMap or the Secret, run
+  `oc rollout restart deploy/gateway -n blindsight-gateway`.
+- **Expected log noise.** The liveness check connects to 3128 from the node's
+  management address, so each pod logs a refused `client_not_allowed` line from that
+  address every 20 seconds. The check still passes.
+- **Sizing.** The pods ask for 0.25 vCPU and 128 MB and are limited to 0.5 vCPU and
+  256 MB.
+
+## Next
+
+[Check that it works](/endpoint/plan/gateway-operate#check-that-it-works), then
+[point devices at the gateway](/endpoint/plan/gateway-devices).
