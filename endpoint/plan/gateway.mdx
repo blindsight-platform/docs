@@ -58,32 +58,54 @@ console does not need the gateway.
 
 <Steps>
   <Step title="Register the gateway">
-    From the next platform release, open **Settings → Network gateway** in the
-    console, add a gateway with a name, and copy the token. It is shown once. A
+    Open **Settings → Network gateway** in the console, add a gateway with a name, and copy the token. It is shown once. A
     gateway without a token still relays, and the console shows it as **Not
     registered**.
   </Step>
 
-  <Step title="Load the image">
-    Blindsight hands over the image as a file with its checksum. Verify it, then
-    load it:
+  <Step title="Download the package">
+    Download the package from `downloads.blindsight.io`. It holds the image, this
+    guide, the setup files for Podman, Docker and OpenShift, and a signed list of
+    checksums:
+
+    | File | Link |
+    |---|---|
+    | Package (about 91 MB, the main download) | [blindsight-gateway-1.0.0-package.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz) |
+    | Checksum of the package | [blindsight-gateway-1.0.0-package.tar.gz.sha256](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256) |
+    | The image alone | [blindsight-gateway-1.0.0.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0.tar.gz) |
+    | Signed checksum list | [SHA256SUMS](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS), [SHA256SUMS.sig](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS.sig) |
+    | Signing key | [blindsight-delivery.pub](https://downloads.blindsight.io/gateway/1.0.0/blindsight-delivery.pub) |
+
+    The **Settings → Network gateway** page in the console shows the same links and
+    the fingerprint of the signing key. If the gateway host has no internet access,
+    download on another machine and copy the files across.
+  </Step>
+
+  <Step title="Verify and load the image">
+    Unpack the package, then check the key, the signature and the files:
 
     ```bash
-    sha256sum -c blindsight-gateway-1.0.0.tar.gz.sha256
-    gunzip -c blindsight-gateway-1.0.0.tar.gz | docker load
+    tar -xzf blindsight-gateway-1.0.0-package.tar.gz && cd blindsight-gateway-1.0.0
+    # 1. the key is Blindsight's: compare with the fingerprint in the console
+    openssl pkey -pubin -in blindsight-delivery.pub -outform DER | openssl dgst -sha256
+    # 2. the checksum list is signed by Blindsight: expect "Signature Verified Successfully"
+    openssl pkeyutl -verify -pubin -inkey blindsight-delivery.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+    # 3. the files match the list
+    sha256sum -c SHA256SUMS --ignore-missing
     ```
 
-    With Podman, `podman load -i blindsight-gateway-1.0.0.tar.gz` reads the file
-    directly and prints `Loaded image: localhost/blindsight-gateway:1.0.0`. With
-    Docker, `docker load -i blindsight-gateway-1.0.0.tar.gz` reads the file directly
-    too (the `.tar` works as well) and prints `Loaded image: blindsight-gateway:1.0.0`.
-    The archive also carries a second tag, `blindsight-gateway:dev`, for the same
-    image. Never run an image whose checksum does not match. Push it to your own
-    registry if you use one.
+    Never run an image whose checks fail. Then load it. With Podman,
+    `podman load -i blindsight-gateway-1.0.0.tar.gz` prints
+    `Loaded image: localhost/blindsight-gateway:1.0.0`. With Docker,
+    `docker load -i blindsight-gateway-1.0.0.tar.gz` prints
+    `Loaded image: blindsight-gateway:1.0.0`. The archive also carries a second tag,
+    `blindsight-gateway:dev`, for the same image. Push it to your own registry if you
+    use one.
   </Step>
 
   <Step title="Fill in the settings">
-    Copy `gateway.env.example` to `gateway.env` and set at least:
+    Edit the `gateway.env` for your runtime (`podman/gateway.env` or
+    `docker/gateway.env` in the package) and set at least:
 
     ```bash
     GATEWAY_PUBLIC_NAME=gw.example.internal
