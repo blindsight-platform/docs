@@ -1,0 +1,129 @@
+---
+title: "Install on OpenShift"
+description: "Install the egress gateway on OpenShift 4 with the manifest from the package, under the restricted-v2 security context."
+---
+
+Do the steps in [Before you install](/endpoint/plan/gateway-install) first: download
+and verify the package, and register the gateway in the console to get its
+`gateway.env`.
+
+The image runs under the `restricted-v2` security context with no extra grant: a user
+ID chosen by OpenShift with group 0, no capabilities, no privilege escalation, a
+read-only root file system. Use `openshift/gateway.yaml` from the package. It runs two
+pods on different nodes, with a disruption budget and a network policy.
+
+<Steps>
+  <Step title="Create the project and push the image">
+    From a workstation or bastion with Podman that can reach your registry:
+
+    ```bash
+    oc new-project blindsight-gateway
+    podman load -i blindsight-gateway-1.0.0.tar.gz
+    REG=$(oc get route default-route -n openshift-image-registry -o jsonpath='{.spec.host}')   # or your own registry
+    podman login -u "$(oc whoami)" -p "$(oc whoami -t)" "$REG"
+    podman tag localhost/blindsight-gateway:1.0.0 "$REG/blindsight-gateway/blindsight-gateway:1.0.0"
+    podman push "$REG/blindsight-gateway/blindsight-gateway:1.0.0"
+    ```
+
+    `oc get route default-route` returns nothing until a cluster administrator
+    enables the registry route once:
+
+    ```bash
+    oc patch configs.imageregistry.operator.openshift.io/cluster --type=merge -p '{"spec":{"defaultRoute":true}}'
+    ```
+
+    After that a project admin can push. `skopeo` does the same as a normal project
+    user:
+    `skopeo copy docker-archive:blindsight-gateway-1.0.0.tar docker://$REG/blindsight-gateway/blindsight-gateway:1.0.0`.
+    If you use your own registry, change the `image:` line in the manifest. Pin the
+    tag; never use `:latest`.
+  </Step>
+
+  <Step title="Create the token Secret">
+    Save only the token in a file, create the Secret from it, then delete the file,
+    so the token is not in your shell history or in the manifest:
+
+    ```bash
+    oc create secret generic gateway-token --from-file=GATEWAY_TOKEN=./token -n blindsight-gateway
+    rm ./token
+    ```
+
+    Then **delete the whole `Secret` document** (from `apiVersion: v1` /
+    `kind: Secret` to its `---`) from your copy of `openshift/gateway.yaml`.
+    Otherwise `oc apply` replaces your token with the placeholder. The console's
+    OpenShift file already leaves it out.
+  </Step>
+
+  <Step title="Fill in the manifest">
+    Use the console's filled-in file, or edit the package file:
+
+    - ConfigMap `gateway-config`: `GATEWAY_PUBLIC_NAME` (the load balancer's DNS
+      name), `GATEWAY_CLIENT_CIDRS`, `GATEWAY_ADMIN_CIDRS` (keep `127.0.0.1/32`:
+      the probes run inside the container), and the optional proxy and
+      `GATEWAY_MAX_PER_CLIENT` lines.
+    - Service `gateway`: `loadBalancerSourceRanges`, the same ranges as
+      `GATEWAY_CLIENT_CIDRS`. On AWS, uncomment the two annotations for an internal
+      Network Load Balancer.
+    - NetworkPolicy: the laptop ranges (and the load balancer's subnet) on 3128, the
+      admin ranges on 9090, and the outbound rule. For the outbound rule, change the
+      address and the port together: your proxy and its port, or with no proxy
+      `0.0.0.0/0` and port 443.
+
+    Check the file first:
+
+    ```bash
+    oc apply --dry-run=server -f gateway.yaml
+    ```
+  </Step>
+
+  <Step title="Apply and check">
+    ```bash
+    oc apply -f gateway.yaml
+    oc get pods -n blindsight-gateway                     # 2 pods, READY 1/1, STATUS Running
+    oc logs deploy/gateway -n blindsight-gateway | head -3   # a "started" line
+    oc get svc gateway -n blindsight-gateway              # EXTERNAL-IP: the address devices use
+    oc port-forward svc/gateway-admin 9090:9090 -n blindsight-gateway &
+    curl -s http://127.0.0.1:9090/healthz                 # {"status":"ok",...}
+    ```
+
+    Point the DNS name devices use at the `EXTERNAL-IP` of the `gateway` Service.
+  </Step>
+</Steps>
+
+## OpenShift pitfalls
+
+- **Keep `enableServiceLinks: false`.** Without it Kubernetes injects
+  `GATEWAY_PORT=tcp://<ip>:3128` and `GATEWAY_ADMIN_PORT=tcp://<ip>:9090` from the two
+  Services. Those are the gateway's own setting names, so the pods refuse to start
+  and loop in `CrashLoopBackOff`.
+- **Keep the exec probes.** Do not change them to `httpGet`. On OVN-Kubernetes (the
+  OpenShift 4 default) the kubelet reaches port 9090 from a management address in
+  the pod network, which the admin range refuses with `403`, and the pod restarts
+  forever.
+- **Expose 3128 on a plain TCP address.** An OpenShift Route does not carry a CONNECT
+  proxy. The manifest uses a `LoadBalancer` Service on TCP 3128 with
+  `externalTrafficPolicy: Local`, which keeps each laptop's real address on MetalLB,
+  F5 and similar. The load balancer must be **internal only**. A default AWS
+  `LoadBalancer` is a classic, internet-facing one that shows every laptop as the
+  balancer: use the internal NLB annotations. If your balancer replaces the address,
+  set `GATEWAY_CLIENT_CIDRS` to its subnets.
+- **NodePort instead.** With `type: NodePort` devices connect to a node port chosen by
+  the cluster (30000 to 32767, shown by `oc get svc gateway`), not to 3128. The
+  firewall rule and the devices' `GatewayURL` must use that port, for example
+  `http://node1.example.internal:32423`. Pin the port with `nodePort:` and set
+  `GATEWAY_PUBLIC_PORT` to it.
+- **The admin Service is `ClusterIP`.** Reach 9090 with `oc port-forward`, or add your
+  own internal `LoadBalancer` Service on 9090 with `loadBalancerSourceRanges` set to
+  the admin ranges.
+- **Settings are read at start.** After you change the ConfigMap or the Secret, run
+  `oc rollout restart deploy/gateway -n blindsight-gateway`.
+- **Expected log noise.** The liveness check connects to 3128 from the node's
+  management address, so each pod logs a refused `client_not_allowed` line from that
+  address every 20 seconds. The check still passes.
+- **Sizing.** The pods ask for 0.25 vCPU and 128 MB and are limited to 0.5 vCPU and
+  256 MB.
+
+## Next
+
+[Check that it works](/endpoint/plan/gateway-operate#check-that-it-works), then
+[point devices at the gateway](/endpoint/plan/gateway-devices).

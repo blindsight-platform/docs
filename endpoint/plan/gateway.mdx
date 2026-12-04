@@ -1,6 +1,6 @@
 ---
 title: "Egress gateway"
-description: "Run the Blindsight egress gateway in your network so every agent reaches Blindsight through one exit point, without the gateway being able to read or change anything."
+description: "What the Blindsight egress gateway is, every port and firewall rule it needs, the host it runs on, and the path from nothing to a working, verified gateway."
 ---
 
 The egress gateway is a small proxy you run inside your own network. Every agent
@@ -14,466 +14,148 @@ anything the agent and Blindsight say to each other: no device token, no policy,
 text, no update. It logs only which laptop connected to which Blindsight host and
 how many bytes passed.
 
+The egress gateway pages:
+
+| Page | What it covers |
+| ---- | -------------- |
+| This page | What the gateway does, the ports, the firewall, the host, and the order of the work |
+| [Before you install](/endpoint/plan/gateway-install) | The values to collect, download and verify the package, and register the gateway in the console to get its `gateway.env` |
+| [Install with Podman](/endpoint/plan/gateway-podman) | Rootless Podman quadlet on RHEL 9, run by systemd as a service user |
+| [Install with Docker](/endpoint/plan/gateway-docker) | Docker Engine with Compose or `docker run` |
+| [Install on OpenShift](/endpoint/plan/gateway-openshift) | OpenShift 4 with the package's manifest |
+| [Gateway settings](/endpoint/plan/gateway-settings) | Every setting in `gateway.env`: name, default, allowed values and when to change it |
+| [Point devices at the gateway](/endpoint/plan/gateway-devices) | `GatewayURL` on Windows and macOS with any MDM or Group Policy, the PAC option, VPNs, and blocking the direct path |
+| [Run and troubleshoot the gateway](/endpoint/plan/gateway-operate) | Checks, what happens when the gateway is down, upgrades, token rotation, logs, metrics, uninstall, and a troubleshooting table |
+
+## How it works
+
 <Frame caption="One exit point. Laptops reach Blindsight only through the gateway. Inspected AI traffic keeps its usual route.">
   <img src="/images/deployment/gateway-option.svg" alt="Three tiers. Laptops send the agent's calls to Blindsight to the gateway on TCP 3128. The gateway forwards them, directly or through your proxy, to platform.blindsight.io and downloads.blindsight.io on TCP 443, and sends its own heartbeat. Inspected AI traffic goes to AI services by its usual route. The firewall blocks direct TCP 443 from laptops to the Blindsight hosts." />
 </Frame>
+
+1. The agent on a laptop opens `CONNECT platform.blindsight.io:443` (or
+   `downloads.blindsight.io:443`) to the gateway on TCP 3128.
+2. The gateway checks that the laptop's address is in its device networks and that
+   the host is on its fixed list, then opens TCP 443 to that host: directly, or
+   through your outbound proxy.
+3. The agent's TLS session runs through the tunnel unchanged. The gateway checks only
+   that the TLS server name matches the host the tunnel was opened for.
+4. Once a minute the gateway sends its own heartbeat to `platform.blindsight.io`, so
+   the console can show whether it is working.
+
+Inspected AI traffic does **not** use the gateway. It keeps the route it had before
+the agent was installed.
 
 ## What it does and does not do
 
 | It does | It does not |
 | ------- | ----------- |
-| Accept `CONNECT host:443` from your laptop networks and relay the TCP stream | Decrypt, inspect or store anything inside a tunnel |
+| Accept `CONNECT host:443` from your device networks and relay the TCP stream | Decrypt, inspect or store anything inside a tunnel |
 | Allow only exact Blindsight host names on port 443, from a closed list | Forward plain HTTP, other ports or other sites |
 | Check the TLS server name of each tunnel and close it if it differs from the host the tunnel was opened for | Hold a certificate, a key, a device token or any text |
 | Refuse a name that resolves to a loopback, private, link-local or multicast address | Carry the AI traffic the agent inspects: that keeps your existing route |
 | Chain through your own proxy, with no sign-in or with Basic credentials | Sign in to your proxy with Kerberos or NTLM |
+| Serve a health check, Prometheus metrics and a PAC helper on a separate admin port | Write anything to disk |
 
-## Requirements
+## Ports
 
-| | |
-| - | - |
-| Host | Linux with Docker 24 or later (tested on Docker CE 29.10 on Ubuntu 24.04 and Docker 25.0 on Amazon Linux 2023), Podman 4.4 or later (RHEL 9; tested on 4.4, 4.9 and 5.x), or Kubernetes 1.27 or later (OpenShift 4 included, with its own manifest), 64-bit x86 |
-| Size | 0.25 vCPU, 256 MB RAM with no swap, no disk. One copy serves far more than a pilot. Measured: no CPU and about 26 MB when idle; 50 open tunnels and a burst of 500 new ones stayed under 31 MB and about 0.2 vCPU. A hard limit of 0.25 vCPU slows a burst and drops nothing; 0.5 leaves room for a day when many laptops update. |
-| Runs as | A non-root user (10001), or any user ID in group 0 as OpenShift assigns it. Read-only file system, all capabilities dropped, no port below 1024. |
-| Inbound | TCP 3128 from your laptop and VDI networks; TCP 9090 from your admin or monitoring network. Nothing else listens. |
-| Outbound | TCP 443 to the Blindsight hosts, directly or through your proxy |
-| Agents | Desktop 3.0.0, the next release. Windows: a PAC rule or the gateway setting. macOS: the gateway setting. Desktop 2.1.5 does not use the gateway. |
+The gateway listens on two ports and nothing else. Both are above 1024, so it needs
+no root and no capability.
+
+| Port | Direction | Who uses it | What for |
+| ---- | --------- | ----------- | -------- |
+| TCP 3128 | Inbound | Laptops and virtual desktops | The agent's calls to Blindsight, as HTTP `CONNECT` |
+| TCP 9090 | Inbound | Your admin and monitoring networks | `/healthz` (health), `/metrics` (Prometheus) and `/proxy.pac` (PAC helper). Read only. |
+| TCP 443 | Outbound | The gateway, or your proxy for it | `platform.blindsight.io` and `downloads.blindsight.io` |
+| TCP 53 | Outbound | The gateway | DNS, to resolve the two Blindsight names. With an outbound proxy, the proxy resolves them instead. |
+
+Port 9090 answers only the addresses you list in `GATEWAY_ADMIN_CIDRS`. Everyone
+else gets `403 Forbidden`. The default is the gateway host itself only. To keep the
+port off the laptop network as well, publish it on the host's management address
+only, for example `10.99.0.5:9090:9090`. Each install method on
+Each install page ([Podman](/endpoint/plan/gateway-podman),
+[Docker](/endpoint/plan/gateway-docker), [OpenShift](/endpoint/plan/gateway-openshift)) shows where.
 
 ## Firewall rules
 
-| From | To | Port | Why |
-| ---- | -- | ---- | --- |
-| Laptops | The gateway | TCP 3128 | The agent's calls to Blindsight |
-| Admin network, monitoring | The gateway | TCP 9090 | Health, metrics and the PAC helper |
-| The gateway, or your proxy for it | `platform.blindsight.io` | TCP 443 | API, enrolment, policy, events, the gateway's heartbeat |
-| The gateway, or your proxy for it | `downloads.blindsight.io` | TCP 443 | Update manifest, installers, names model |
-| The gateway, macOS fleets only, with `GATEWAY_ALLOW_CLOUDFLARE=1` set on the gateway | `www.cloudflare.com` | TCP 443 | Cloudflare's published address list, which Macs fetch through the gateway |
+| From | To | Port | Rule |
+| ---- | -- | ---- | ---- |
+| Laptop and VDI networks | The gateway | TCP 3128 | Allow |
+| Admin network, monitoring | The gateway | TCP 9090 | Allow |
+| The gateway | Your outbound proxy, if you use one | Your proxy's port | Allow |
+| The gateway, or your proxy for it | `platform.blindsight.io` | TCP 443 | Allow. API, enrolment, policy, events, the gateway's heartbeat. |
+| The gateway, or your proxy for it | `downloads.blindsight.io` | TCP 443 | Allow. Update manifest, installers, names model. |
+| The gateway, macOS fleets only, with `GATEWAY_ALLOW_CLOUDFLARE=1` set on the gateway | `www.cloudflare.com` | TCP 443 | Allow. Cloudflare's published address list, which Macs fetch through the gateway. |
 | Laptops | `platform.blindsight.io`, `downloads.blindsight.io` | TCP 443 | **Block.** The gateway is then the only way out. |
+| Anyone else | The gateway | TCP 3128, TCP 9090 | Block |
 
-Allow the Blindsight hosts **by name** on your proxy, because their addresses change.
-Console users' browsers reach `platform.blindsight.io` through your normal proxy; the
-console does not need the gateway.
+Allow the Blindsight hosts **by name** on your proxy or next-generation firewall,
+because their addresses change. On your proxy, exempt both hosts from TLS
+inspection and from proxy sign-in for the gateway's address.
 
-## Set it up
+Console users' browsers reach `platform.blindsight.io` through your normal proxy.
+The console does not need the gateway.
+
+## Host requirements
+
+| | |
+| - | - |
+| CPU | 0.25 vCPU. A hard limit of 0.25 vCPU slows a burst and drops nothing. A limit of 0.5 vCPU leaves room for a day when many laptops update. |
+| Memory | 256 MB, with no swap on top. Measured: about 26 MB when idle; 50 open tunnels and a burst of 500 new ones stayed under 31 MB and about 0.2 vCPU. |
+| Disk | No data disk. The gateway writes nothing. You need room for the package (about 91 MB) and the loaded image (the uncompressed archive is 130 MB), and for the runtime's own logs. |
+| Architecture | 64-bit x86 |
+| Runtime | One of: Podman 4.4 or later on RHEL 9 (tested on 4.4, 4.9 and 5.x), Docker Engine 24 or later on Linux (tested on Docker CE 29.10 on Ubuntu 24.04 and Docker 25.0 on Amazon Linux 2023), or OpenShift 4 with the manifest in the package |
+| Podman extras | The `passt` package, because the unit uses `Network=pasta`. Without it the service fails with exit status 127. A dedicated service user with lingering enabled, so the gateway starts at boot without a login. |
+| Runs as | A non-root user (10001), or any user ID in group 0 as OpenShift assigns it. Read-only file system, all capabilities dropped. |
+| Clock and DNS | A correct clock (TLS to Blindsight fails on a wrong one), and DNS that resolves the two Blindsight names to their public addresses, unless an outbound proxy resolves them |
+| Agents | Desktop 3.0.0, the next release. Desktop 2.1.5 does not use the gateway. |
+
+One gateway is enough for a pilot. For production, run two on two hosts so that one
+failure leaves a working path. The gateway keeps no state, so two copies need no
+coordination.
+
+## The order of the work
 
 <Steps>
-  <Step title="Register the gateway">
-    Open **Settings → Network gateway** in the console, add a gateway with a name, and copy the token. It is shown once. A
-    gateway without a token still relays, and the console shows it as **Not
-    registered**.
+  <Step title="Collect your values">
+    The name devices will use for the gateway, the laptop and VDI networks, the
+    admin network, and your outbound proxy if the gateway must use one. See
+    [Before you start](/endpoint/plan/gateway-install#before-you-start).
   </Step>
-
-  <Step title="Download the package">
-    Download the package from `downloads.blindsight.io`. It holds the image, this
-    guide, the setup files for Podman, Docker and OpenShift, and a signed list of
-    checksums:
-
-    | File | Link |
-    |---|---|
-    | Package (about 91 MB, the main download) | [blindsight-gateway-1.0.0-package.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz) |
-    | Checksum of the package | [blindsight-gateway-1.0.0-package.tar.gz.sha256](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256) |
-    | The image alone | [blindsight-gateway-1.0.0.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0.tar.gz) |
-    | Signed checksum list | [SHA256SUMS](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS), [SHA256SUMS.sig](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS.sig) |
-    | Signing key | [blindsight-delivery.pub](https://downloads.blindsight.io/gateway/1.0.0/blindsight-delivery.pub) |
-
-    The **Settings → Network gateway** page in the console shows the same links and
-    the fingerprint of the signing key. If the gateway host has no internet access,
-    download on another machine and copy the files across.
+  <Step title="Open the firewall">
+    Use the table above. Leave the direct path from laptops open for now.
   </Step>
-
-  <Step title="Verify and load the image">
-    Unpack the package, then check the key, the signature and the files:
-
-    ```bash
-    tar -xzf blindsight-gateway-1.0.0-package.tar.gz && cd blindsight-gateway-1.0.0
-    # 1. the key is Blindsight's: compare with the fingerprint in the console
-    openssl pkey -pubin -in blindsight-delivery.pub -outform DER | openssl dgst -sha256
-    # 2. the checksum list is signed by Blindsight: expect "Signature Verified Successfully"
-    openssl pkeyutl -verify -pubin -inkey blindsight-delivery.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
-    # 3. the files match the list
-    sha256sum -c SHA256SUMS --ignore-missing
-    ```
-
-    Never run an image whose checks fail. Then load it. With Podman,
-    `podman load -i blindsight-gateway-1.0.0.tar.gz` prints
-    `Loaded image: localhost/blindsight-gateway:1.0.0`. With Docker,
-    `docker load -i blindsight-gateway-1.0.0.tar.gz` prints
-    `Loaded image: blindsight-gateway:1.0.0`. The archive also carries a second tag,
-    `blindsight-gateway:dev`, for the same image. Push it to your own registry if you
-    use one.
+  <Step title="Download and verify the package">
+    See [Download and verify](/endpoint/plan/gateway-install#download-and-verify-the-package).
   </Step>
-
-  <Step title="Fill in the settings">
-    Edit the `gateway.env` for your runtime (`podman/gateway.env` or
-    `docker/gateway.env` in the package) and set at least:
-
-    ```bash
-    GATEWAY_PUBLIC_NAME=gw.example.internal
-    GATEWAY_TOKEN=<token from the console>
-    GATEWAY_CLIENT_CIDRS=10.20.0.0/16
-    GATEWAY_ADMIN_CIDRS=10.99.0.0/24,127.0.0.1/32
-    ```
-
-    `GATEWAY_CLIENT_CIDRS` lists the laptop networks allowed to use the gateway. The
-    default is every private range; narrow it to your laptops. `GATEWAY_ADMIN_CIDRS`
-    lists who may read port 9090. The default is the gateway host itself only, so
-    until you set it an admin workstation or monitor gets `403 Forbidden`. Keep `gateway.env`
-    out of version control: it holds the token, and may hold a proxy password.
+  <Step title="Register the gateway in the console">
+    The console writes your `gateway.env`, with a token that is shown once. See
+    [Register the gateway](/endpoint/plan/gateway-install#register-the-gateway-in-the-console).
   </Step>
-
-  <Step title="Run it">
-    On one host with Docker, put `compose.yaml` and `gateway.env` from the delivery
-    package in one folder and run:
-
-    ```bash
-    docker compose up -d
-    docker inspect --format '{{.State.Health.Status}}' blindsight-gateway
-    ```
-
-    The same without Compose:
-
-    ```bash
-    docker run -d --name blindsight-gateway --user 10001:10001 --env-file gateway.env --restart unless-stopped -p 3128:3128 -p 9090:9090 --read-only --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 35 --memory 256m --memory-swap 256m --cpus 0.25 --log-driver json-file --log-opt max-size=20m --log-opt max-file=5 blindsight-gateway:1.0.0
-    ```
-
-    Amazon Linux 2023's own `docker` package has no Compose plugin; use `docker run`
-    there. `curl -s http://localhost:9090/healthz` returns `403` unless the host's
-    address is in `GATEWAY_ADMIN_CIDRS`, because Docker shows a request to localhost
-    as the bridge address `172.x.0.1`; use the `docker inspect` line above.
-
-    Docker and the laptop's address: Docker Engine with its default settings keeps
-    each laptop's real address, and so does `"userland-proxy": false` and host
-    networking. Rootless Docker does not: every laptop appears as `172.17.0.1`, and a
-    narrow `GATEWAY_CLIENT_CIDRS` then refuses everyone. Set
-    `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns` for the rootless Docker
-    service.
-
-    Docker publishes ports ahead of ufw and firewalld, so those do not close 3128 or
-    9090. `GATEWAY_CLIENT_CIDRS` and `GATEWAY_ADMIN_CIDRS` still apply. To block at the
-    firewall as well, publish on one address or add a `DOCKER-USER` rule
-    (`iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 3128 --ctdir ORIGINAL ! -s <laptop range> -j DROP`;
-    keep `--ctdir ORIGINAL`, or the replies are dropped too).
-
-    `restart: unless-stopped` brings the gateway back after a crash, a Docker restart
-    and a reboot, but not after `docker stop` or `docker kill`.
-
-    On RHEL 9 with rootless Podman, run it as a systemd user service. Create a
-    service user named `blindsight-gw`, enable lingering so the service starts at boot,
-    and put this file at `/home/blindsight-gw/.config/containers/systemd/blindsight-gateway.container`,
-    with your settings in `/home/blindsight-gw/blindsight-gateway/gateway.env`. The
-    path in `EnvironmentFile=` is absolute because Podman 4.4 does not expand `%h`;
-    if you use another user name, change that line to its home. Install `passt` first
-    (`sudo dnf install -y passt`): the unit uses `Network=pasta` and fails with exit
-    status 127 without it.
-
-    ```ini
-    [Unit]
-    Description=Blindsight egress gateway
-    After=network-online.target
-    Wants=network-online.target
-
-    [Container]
-    Image=localhost/blindsight-gateway:1.0.0
-    ContainerName=blindsight-gateway
-    EnvironmentFile=/home/blindsight-gw/blindsight-gateway/gateway.env
-    PublishPort=3128:3128
-    PublishPort=9090:9090
-    Network=pasta
-    ReadOnly=true
-    DropCapability=ALL
-    PodmanArgs=--security-opt=no-new-privileges --memory=256m --stop-timeout=35
-
-    [Service]
-    Restart=always
-    RestartSec=5
-    TimeoutStopSec=45
-
-    [Install]
-    WantedBy=default.target
-    ```
-
-    ```bash
-    sudo dnf install -y passt
-    sudo loginctl enable-linger blindsight-gw
-    sudo firewall-cmd --permanent --add-port=3128/tcp --add-port=9090/tcp && sudo firewall-cmd --reload   # only if firewalld is running (systemctl is-active firewalld)
-    systemctl --user daemon-reload && systemctl --user start blindsight-gateway.service
-    podman healthcheck run blindsight-gateway
-    ```
-
-    `Network=pasta` keeps each laptop's real address, which `GATEWAY_CLIENT_CIDRS`,
-    the per-address limit and the log all depend on. The older rootless default,
-    slirp4netns, shows every laptop as `10.0.2.100`, and a narrow `GATEWAY_CLIENT_CIDRS`
-    then refuses everyone. Podman 5 uses pasta by default; on Podman 4.x install `passt`.
-    Without `passt`, use `Network=slirp4netns:port_handler=slirp4netns` (keep the two
-    `PublishPort` lines) or `Network=host` (delete them). Never use plain
-    `Network=slirp4netns` or leave the line out on Podman 4. A rootless container cannot take a CPU limit on RHEL 9 until
-    the cpu controller is delegated to users (a `Delegate=cpu cpuset io memory pids`
-    drop-in for `user@.service`); a memory limit works as it is. A check from the host
-    itself reaches the gateway as the host's own address, so add that address to
-    `GATEWAY_ADMIN_CIDRS`, or use `podman healthcheck run`.
-
-    Logs: `podman logs blindsight-gateway` works on Podman 4.9 and 5. On Podman 4.4 it
-    reports "passthrough log driver"; read the journal as an administrator instead:
-    `sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service -n 50 --no-pager`.
-    The same command shows why the unit failed to start.
-
-    For Kubernetes, the reference manifest `kubernetes/gateway.yaml` runs two copies
-    on two nodes, with restricted pod security, a disruption budget, a network
-    policy and probes. OpenShift's restricted security context assigns the user ID
-    and refuses the fixed `runAsUser` in that file: use the OpenShift manifest
-    `openshift/gateway.yaml` from the delivery package instead, which leaves the user
-    ID unset. The image itself runs under any user ID in group 0, with no extra
-    security context grant. Sized like the table above: it asks for 0.25 vCPU and
-    128 MB and limits the container to 0.5 vCPU and 256 MB.
-
-    On OpenShift:
-
-    - A cluster administrator enables the image registry's default route once
-      (`oc patch configs.imageregistry.operator.openshift.io/cluster --type=merge -p '{"spec":{"defaultRoute":true}}'`).
-      After that a project admin can push the image, for example with
-      `skopeo copy docker-archive:blindsight-gateway-1.0.0.tar docker://<registry route>/blindsight-gateway/blindsight-gateway:1.0.0`.
-    - The manifest sets `enableServiceLinks: false`. Keep it: without it Kubernetes
-      injects `GATEWAY_PORT` and `GATEWAY_ADMIN_PORT` from the two Services, which are
-      the gateway's own setting names, and the pods refuse to start.
-    - The probes run the image's own health check inside the container, so the
-      admin range (`GATEWAY_ADMIN_CIDRS`) stays your admin network plus `127.0.0.1/32`.
-      Do not switch them to `httpGet`: the kubelet's request arrives from a
-      management address in the pod network and is refused.
-    - Laptops need a plain TCP address for port 3128, so an OpenShift Route does
-      not work (it does not carry a CONNECT proxy). The gateway has to see each
-      laptop's real address, because `GATEWAY_CLIENT_CIDRS`, the per-address limit
-      and the log depend on it. The manifest defaults to a `LoadBalancer` on TCP
-      3128 with `externalTrafficPolicy: Local`, the normal on-premises setup
-      (MetalLB, F5 and similar): devices connect to the load balancer address on
-      port 3128 and the gateway keeps each laptop's real address. The firewall
-      rule is devices to that address, TCP 3128. The load balancer must be
-      internal only (MetalLB or F5 on premises, or on AWS an internal Network Load
-      Balancer with `service.beta.kubernetes.io/aws-load-balancer-type: "nlb"` and
-      `service.beta.kubernetes.io/aws-load-balancer-internal: "true"`), never
-      internet-facing. As defence in depth the manifest sets
-      `loadBalancerSourceRanges` to your device ranges, the same values as
-      `GATEWAY_CLIENT_CIDRS`; replace the placeholder. A default AWS `LoadBalancer`
-      is a classic, internet-facing one that shows every laptop as the load
-      balancer, so do not use it.
-    - Alternative: `type: NodePort`, with no load balancer. Devices then connect to
-      a node port chosen by the cluster (30000 to 32767, shown by
-      `oc get svc gateway`), not to 3128. The firewall rule and the device
-      `GatewayURL` must use that port, for example `http://<node address>:32423`;
-      list two node addresses, and pin the port with `nodePort:` so that it does
-      not change.
-    - The admin Service (TCP 9090) is `ClusterIP`: use `oc port-forward`, or add
-      your own internal `LoadBalancer` Service with `loadBalancerSourceRanges` set
-      to the admin ranges, so that the admin firewall rule stays TCP 9090.
-    - In the NetworkPolicy, without an outbound proxy change both the address and
-      the port: `0.0.0.0/0` and port 443.
-    - A change to the ConfigMap takes effect only after `oc rollout restart deploy/gateway`.
-    - The liveness check connects to port 3128 from the node's management address,
-      so the log shows a `client_not_allowed` line from that address every 20 seconds
-      per pod. It is expected and harmless.
+  <Step title="Install and start it">
+    With [Podman](/endpoint/plan/gateway-podman),
+    [Docker](/endpoint/plan/gateway-docker) or
+    [OpenShift](/endpoint/plan/gateway-openshift).
   </Step>
-
-  <Step title="Point the agents at it">
-    See [Point the agents at the gateway](#point-the-agents-at-the-gateway).
+  <Step title="Check the gateway">
+    Health, the console, and a test from a laptop network. See
+    [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
   </Step>
-
+  <Step title="Point one device at it, then the fleet">
+    Set `GatewayURL` on one device, confirm it reports through the gateway, then
+    roll it out. See [Point devices at the gateway](/endpoint/plan/gateway-devices).
+  </Step>
   <Step title="Block the direct path">
-    At your firewall, block TCP 443 from laptops to `platform.blindsight.io` and
-    `downloads.blindsight.io`. An agent then reaches Blindsight only through the
-    gateway, and never goes around it.
+    Only after the devices report through the gateway, block TCP 443 from laptops to
+    the two Blindsight hosts. See
+    [Block the direct path](/endpoint/plan/gateway-devices#block-the-direct-path).
   </Step>
 </Steps>
 
-## Point the agents at the gateway
-
-There are two ways. Use the gateway setting where you can: it covers Windows and
-macOS, and every call goes through the gateway.
-
-### The gateway setting (Windows and macOS)
-
-Set `GatewayURL` to `http://<gateway name>:3128`. Only an address is accepted: no
-user name, password or path.
-
-| Platform | Where |
-| -------- | ----- |
-| Windows, at install | MSI property `GATEWAY`: `msiexec /i Blindsight-<version>.msi /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token" GATEWAY="http://gw.example.internal:3128"` |
-| Windows, after install | The string value `GatewayURL` in `HKLM\SOFTWARE\Blindsight` (the 64-bit registry view), from Group Policy or your management tool |
-| macOS | The key `GatewayURL` in the `dev.blindsight` configuration profile, pushed as a **device** profile |
-
-When `GatewayURL` is set:
-
-- every call from the agent to the Blindsight hosts goes **only** through the
-  gateway: no other proxy and no direct attempt, so the agent can never go around
-  it;
-- pause protection and the connectivity check in a diagnostics report go through it
-  too;
-- inspected AI traffic does **not** use it, and keeps its usual route;
-- the setting is read only from where an administrator writes it. A person on the
-  machine cannot change it or turn it off.
-
-An upgrade keeps the setting. An uninstall can remove the value, so set it again from
-your management tool when you reinstall.
-
-### A PAC rule (Windows)
-
-Windows agents follow the machine's PAC file for their calls to Blindsight, so a PAC
-rule is enough with no agent setting:
-
-```js
-if (host == "platform.blindsight.io" || host == "downloads.blindsight.io")
-  return "PROXY gw.example.internal:3128";
-```
-
-With two gateways, list both and the agent tries them in order:
-`"PROXY gw1.example.internal:3128; PROXY gw2.example.internal:3128"`. Every other host
-keeps your existing rules, including AI services.
-
-The gateway serves this rule at `http://<gateway>:9090/proxy.pac?snippet=1` as a
-helper function, `blindsightGateway(host)`, that returns the gateway for the
-Blindsight hosts and `null` for everything else. Paste it into your PAC and call it
-first:
-
-```js
-var gw = blindsightGateway(host);
-if (gw !== null) { return gw; }
-// your own rules, unchanged
-```
-
-`http://<gateway>:9090/proxy.pac` is the same helper with a small
-`FindProxyForURL` around it, for a test machine with no PAC of its own. Do not use it
-as your company PAC: it sends everything else direct.
-
-<Warning>
-  Do not point a machine-wide `HTTPS_PROXY`, or a fixed WinINET proxy, at the
-  gateway. The agent's route for inspected AI traffic uses the same setting first,
-  so AI traffic would be sent to the gateway and refused.
-</Warning>
-
-## Behind your own proxy
-
-When the gateway must reach the internet through your proxy:
-
-1. **Recommended:** an address exception on your proxy that lets the gateway's
-   address reach the two Blindsight hosts. No password to rotate and nothing secret
-   on the gateway.
-2. **Or** a service account with Basic credentials:
-
-   ```bash
-   GATEWAY_UPSTREAM_PROXY=http://svc-blindsight:password@proxy.example.internal:8080
-   ```
-
-   Or put the whole address in a file and set `GATEWAY_UPSTREAM_PROXY_FILE`, for a
-   Docker or Kubernetes secret. Percent-encode special characters in the user name
-   and password (`@` is `%40`, `:` is `%3A`). The connection to your proxy is plain
-   HTTP.
-
-Kerberos and NTLM to your proxy are not supported. If your proxy allows nothing else,
-use the address exception, or let the gateway reach the internet through your
-firewall directly.
-
-If your proxy inspects TLS, **exempt the two Blindsight hosts**. Windows agents
-accept a re-signed connection when your root is in the machine store, and macOS
-agents when your administrator trusts the root on the Mac. The gateway itself never
-decrypts: it passes the agent's own TLS session through, so the certificate the
-agent sees is Blindsight's, unless your proxy replaces it.
-
-## Check that it works
-
-- `GET http://<gateway>:9090/healthz` answers `200` with `"status": "ok"`. A `503`
-  names the reason: `upstream_unreachable` (the gateway cannot reach your proxy),
-  `platform_unreachable` (two heartbeats in a row did not reach Blindsight),
-  `token_rejected` (rotate the token in the console), or `draining` (shutting down).
-  Set `GATEWAY_REQUIRE_REGISTRATION=1` to make an unregistered gateway answer `503`.
-- From the next platform release, **Settings → Network gateway** shows the gateway's state, its last heartbeat, its
-  version and whether it is the current one, its health, and how many laptops it
-  served in 24 hours.
-- The same page shows how many devices reach Blindsight through each gateway,
-  through another proxy, or directly. This needs desktop 3.0.0: a device on
-  desktop 2.1.5 is counted as **not reported yet**, never as 0.
-- `GET /metrics` is Prometheus text: open and total tunnels by host and outcome,
-  refusals by reason, bytes by host, connect time, distinct laptops in 24 hours, and
-  whether the platform and your proxy are reachable.
-- The log is one JSON line per tunnel on standard output: time, laptop address,
-  host, port, outcome, reason, bytes each way and duration. It never holds a token,
-  text or a URL path, because the gateway never reads inside a tunnel.
-
 ## What the gateway sends Blindsight
 
-A heartbeat every minute to `platform.blindsight.io`: its version, uptime, tunnel and
-refusal counts, bytes, the **number** of laptops seen in 24 hours (never their
-addresses), and its own health. Nothing else.
-
-## Operate it
-
-- **High availability.** The gateway keeps no state. Run two copies on two hosts and
-  list both in the PAC, or put them behind your internal TCP load balancer. A load
-  balancer that hides the laptop's address makes every laptop look like the
-  balancer: set `GATEWAY_CLIENT_CIDRS` to the balancer's subnets.
-- **Upgrade.** Load the new image, set the new tag and restart one copy at a time.
-  The gateway drains open tunnels for up to 25 seconds. Run two copies and restart
-  one at a time, and check after your first restart that devices report again. The
-  console shows whether each gateway runs the current version. To go back, set the
-  previous tag and restart.
-- **Limits.** 2,000 tunnels in all, 64 per laptop address, 15 minutes idle, 10
-  seconds to connect. Many VDI sessions behind one NAT address share that address's
-  64: raise `GATEWAY_MAX_PER_CLIENT` for them. Past a limit the gateway answers `503`
-  with the reason `limit`.
-
-## If the gateway is down
-
-With `GatewayURL` set, the agent has no other way to reach Blindsight, so while no
-gateway answers:
-
-- Protection on the device keeps running from the policy it already holds. Nothing on
-  the laptop is blocked because of the outage, and AI traffic is inspected on the
-  device as before.
-- Calls to Blindsight wait and retry: the heartbeat, policy updates, events, update
-  downloads and pause. The console shows the device as offline after five
-  minutes of silence. When the gateway returns, the device picks up policy within about a minute and
-  reports again within a few minutes, with no restart.
-- Cloud scans of text, when your workspace sends text to be checked, also travel
-  through the gateway. While it is down they follow the fail mode your policy states
-  (see [Policies](/endpoint/policies)): **Send anyway** lets the request continue and
-  records it as not inspected, **Stop** blocks that request until the gateway answers.
-  Where no fail mode is stated, the agent sends anyway.
-
-Run two gateways so one failure leaves a working path.
-
-## Settings
-
-| Variable | Meaning |
-| -------- | ------- |
-| `GATEWAY_PORT`, `GATEWAY_BIND` | Proxy port (default `3128`) and address (default `0.0.0.0`) |
-| `GATEWAY_ADMIN_PORT`, `GATEWAY_ADMIN_BIND` | Health, metrics and PAC (default `9090`, `0.0.0.0`) |
-| `GATEWAY_PUBLIC_NAME`, `GATEWAY_PUBLIC_PORT` | The name and port laptops use, written into the PAC helper |
-| `GATEWAY_TOKEN`, `GATEWAY_TOKEN_FILE` | Registration token from the console |
-| `GATEWAY_PLATFORM_URL` | Default `https://platform.blindsight.io` |
-| `GATEWAY_EXTRA_HOSTS` | Extra exact host names on port 443, comma separated. A wildcard stops the start. |
-| `GATEWAY_ALLOW_CLOUDFLARE` | `1` also allows `www.cloudflare.com`, for macOS fleets |
-| `GATEWAY_CLIENT_CIDRS` | Who may use the gateway (default: private ranges and `127.0.0.1`) |
-| `GATEWAY_ADMIN_CIDRS` | Who may read the admin port (default: the gateway host only, `127.0.0.1/32` and `::1/128`; keep `127.0.0.1/32` so the container's own health check passes) |
-| `GATEWAY_UPSTREAM_PROXY`, `GATEWAY_UPSTREAM_PROXY_FILE` | Your proxy, `http://[user:password@]host:port`, or a file holding it |
-| `GATEWAY_INBOUND_BASIC_FILE` | Optional: a file holding `user:password` that laptops must present. Off by default. |
-| `GATEWAY_REQUIRE_REGISTRATION` | `1` makes an unregistered gateway answer `503` on `/healthz` |
-| `GATEWAY_MAX_TUNNELS`, `GATEWAY_MAX_PER_CLIENT` | `2000` and `64` |
-| `GATEWAY_IDLE_SECONDS`, `GATEWAY_CONNECT_SECONDS`, `GATEWAY_DRAIN_SECONDS` | `900`, `10` and `25` |
-
-A wrong value stops the start with a message that names the variable.
-
-## Troubleshooting
-
-| You see | Likely cause |
-| ------- | ------------ |
-| The service fails with `status=127` | `Network=pasta` without the `passt` package. Run `sudo dnf install -y passt`. |
-| `403 Forbidden` on port 9090 | The asking address is not in `GATEWAY_ADMIN_CIDRS`. The default allows the gateway host only. |
-| Every laptop shows as `10.0.2.100` in the log | Rootless Podman 4.x with slirp4netns. Use `Network=pasta` (needs `passt`), `Network=slirp4netns:port_handler=slirp4netns` or `Network=host`. |
-| Every laptop shows as `172.17.0.1` in the log | Rootless Docker with the default port driver. Set `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns`. |
-| A firewall rule on 3128 or 9090 has no effect | Docker publishes ports ahead of ufw and firewalld. Use the gateway's CIDR lists or a `DOCKER-USER` rule. |
-| `403 client_not_allowed` | The laptop's address is outside `GATEWAY_CLIENT_CIDRS`, or a load balancer hides it. |
-| `403 not_allowed_host` | The laptop asked for a host that is not on the list. Check that your PAC sends only the Blindsight hosts to the gateway. |
-| `403 private_target` | A Blindsight name resolved to a private address: split-horizon DNS or a DNS filter on the gateway host. |
-| The tunnel opens and closes at once (`sni_mismatch`, `sni_missing`) | Something between the laptop and the gateway rewrites the TLS handshake, or the client is not the Blindsight agent. |
-| `502 upstream_unreachable` | The gateway cannot connect to your proxy: address, port or firewall. |
-| `502 upstream_407` | Your proxy wants credentials the gateway does not have, or has wrong. |
-| `504 connect_timeout` | Your proxy or the Blindsight host did not answer in 10 seconds. |
-| `/healthz` `503 platform_unreachable` | No route to `platform.blindsight.io`. Check the proxy exception, and the host's clock. |
-| A device reads **Not reporting** once the direct path is blocked | The device is not pointed at the gateway: set `GatewayURL`, or check its PAC. |
+A heartbeat every minute to `platform.blindsight.io`: its version, uptime, its
+public name and port, tunnel and refusal counts, bytes, the **number** of laptop
+addresses seen in 24 hours (never the addresses), whether your proxy and the
+platform are reachable, and its own health. Nothing from inside a tunnel. A gateway
+without a token sends nothing and still relays.

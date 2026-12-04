@@ -1,0 +1,122 @@
+---
+title: "Install with Docker"
+description: "Install the egress gateway with Docker Engine on Linux, with Docker Compose or docker run."
+---
+
+Do the steps in [Before you install](/endpoint/plan/gateway-install) first: download
+and verify the package, and register the gateway in the console to get its
+`gateway.env`.
+
+Docker Engine 24 or later on Linux, 64-bit x86. Docker Compose v2 is optional: the
+`docker run` form does the same. Amazon Linux 2023's own `docker` package has no
+Compose plugin, so use `docker run` there.
+
+<Steps>
+  <Step title="Install the files">
+    As an administrator, in the unpacked package folder:
+
+    ```bash
+    sudo install -d -m 755 /opt/blindsight-gateway
+    sudo install -m 600 /path/to/your/gateway.env /opt/blindsight-gateway/gateway.env
+    sudo install -m 644 docker/compose.yaml /opt/blindsight-gateway/compose.yaml
+    ```
+
+    Use the `gateway.env` the console made, or start from `docker/gateway.env` and
+    edit it with `sudoedit /opt/blindsight-gateway/gateway.env`. One `KEY=value` per
+    line, no quotes.
+
+    To keep port 9090 off the laptop network, change `"9090:9090"` in
+    `compose.yaml` to `"<management address>:9090:9090"`, for example
+    `"10.99.0.5:9090:9090"` (with `docker run`: `-p 10.99.0.5:9090:9090`).
+  </Step>
+
+  <Step title="Load the image and start it">
+    ```bash
+    sudo docker load -i blindsight-gateway-1.0.0.tar.gz
+    sudo systemctl enable --now docker      # Docker must start at boot to bring the gateway back
+    cd /opt/blindsight-gateway && sudo docker compose up -d
+    ```
+
+    Expected: `docker load` prints `Loaded image: blindsight-gateway:1.0.0` (and
+    `blindsight-gateway:dev`, the same image; remove that tag with
+    `sudo docker image rm blindsight-gateway:dev` if you do not want it).
+
+    Without Compose, the same container:
+
+    ```bash
+    cd /opt/blindsight-gateway && sudo docker run -d --name blindsight-gateway \
+      --user 10001:10001 --env-file gateway.env --restart unless-stopped \
+      -p 3128:3128 -p 9090:9090 \
+      --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+      --stop-timeout 35 --memory 256m --memory-swap 256m --cpus 0.25 \
+      --log-driver json-file --log-opt max-size=20m --log-opt max-file=5 \
+      blindsight-gateway:1.0.0
+    ```
+  </Step>
+
+  <Step title="Check it">
+    ```bash
+    sudo docker ps                                                          # STATUS: Up ... (healthy), after about 30 seconds
+    sudo docker inspect --format '{{.State.Health.Status}}' blindsight-gateway   # healthy
+    sudo docker logs blindsight-gateway | head -3                           # a "started" line
+    ```
+
+    Do not test with `curl http://127.0.0.1:9090/healthz` on the host: Docker shows
+    that request as the bridge address `172.x.0.1`, and the gateway answers `403`.
+    Use `docker inspect`, or a request to the host's own address with that address
+    in `GATEWAY_ADMIN_CIDRS`.
+
+    Then do the checks in
+    [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
+  </Step>
+</Steps>
+
+## What the Docker files set
+
+The non-root user (10001), a read-only root file system, all capabilities dropped,
+`no-new-privileges`, 256 MB of memory with no swap on top, 0.25 vCPU (change `cpus`
+or `--cpus` to 0.5 for more headroom), a 35 second stop grace, `unless-stopped`, the
+image's own health check, and log files that rotate at 20 MB with five kept. There
+are no volumes.
+
+## Docker pitfalls
+
+- **The laptop's address.** Docker Engine as installed (root, default settings) keeps
+  each laptop's real address, and so do `"userland-proxy": false` and host
+  networking. **Rootless Docker does not**: it shows every laptop as `172.17.0.1`, so a
+  narrow `GATEWAY_CLIENT_CIDRS` refuses them all. On rootless Docker, create
+  `~/.config/systemd/user/docker.service.d/override.conf` with:
+
+  ```ini
+  [Service]
+  Environment="DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns"
+  ```
+
+  then run `systemctl --user daemon-reload && systemctl --user restart docker`. After
+  any change, check that a refused request from a laptop logs that laptop's address,
+  not a `172.x` one.
+- **The host firewall does not cover published ports.** Docker publishes 3128 and 9090
+  through its own iptables chains, ahead of ufw and firewalld. The gateway's own lists
+  (`GATEWAY_CLIENT_CIDRS`, `GATEWAY_ADMIN_CIDRS`) always apply. If your policy needs
+  the host to drop the connection too, publish on one address, or add a rule to the
+  `DOCKER-USER` chain, one per laptop range:
+
+  ```bash
+  sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 3128 --ctdir ORIGINAL ! -s 10.20.0.0/16 -j DROP
+  ```
+
+  Keep `--ctdir ORIGINAL`, or the replies are dropped too. Make the rule persistent
+  with your own tool.
+- **Restart behaviour.** `unless-stopped` starts the gateway again after a crash
+  (about one second), a restart of Docker, and a reboot (when the `docker` service is
+  enabled). It does not start it after `docker stop` or `docker kill`.
+- **Rootless Docker** works (tested on Docker 29, Ubuntu 24.04, with
+  `docker-ce-rootless-extras`, `uidmap`, `slirp4netns` and a service user with
+  lingering). Run the load and start commands as that user, with the paths in its
+  home. Mind the address setting above. A CPU limit needs the cpu controller
+  delegated, as for [Podman](/endpoint/plan/gateway-podman#a-cpu-limit-on-podman-optional).
+
+## Next
+
+[Check that it works](/endpoint/plan/gateway-operate#check-that-it-works), then
+[point devices at the gateway](/endpoint/plan/gateway-devices).

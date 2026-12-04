@@ -1,0 +1,173 @@
+---
+title: "Before you install"
+description: "What every egress gateway install shares: the values to collect, downloading and verifying the package, and registering the gateway in the console to get its gateway.env."
+---
+
+Every install method starts here. Do these steps once, then follow the page for your
+runtime: [Podman](/endpoint/plan/gateway-podman),
+[Docker](/endpoint/plan/gateway-docker) or [OpenShift](/endpoint/plan/gateway-openshift).
+For what the gateway is and the firewall rules, see
+[Egress gateway](/endpoint/plan/gateway). For every setting, see
+[Gateway settings](/endpoint/plan/gateway-settings).
+
+## Before you start
+
+Write these down. The console asks for them and builds `gateway.env` from them, with
+the token in it. That file is the one you install: you do not need to edit the
+example `gateway.env` in the package.
+
+| Value | Example | Where it goes |
+| ----- | ------- | ------------- |
+| The name or address devices use to reach the gateway | `gw.example.internal` | `GATEWAY_PUBLIC_NAME`, and the devices' `GatewayURL` |
+| Your laptop and VDI networks | `10.20.0.0/16` | `GATEWAY_CLIENT_CIDRS` |
+| Your admin and monitoring networks, for port 9090 | `10.99.0.0/24` | `GATEWAY_ADMIN_CIDRS` |
+| Your outbound proxy, only if the gateway must use one | `http://proxy.example.internal:8080` | `GATEWAY_UPSTREAM_PROXY` |
+| Whether many virtual desktops share one outgoing address (NAT) | Yes or no | `GATEWAY_MAX_PER_CLIENT=256` when yes |
+| Where it runs | Podman on RHEL 9, Docker, or OpenShift 4 | The install page for that runtime |
+
+Create a DNS record for the name devices use, pointing at the gateway host (or, on
+OpenShift, at the load balancer address). Devices must be able to resolve it.
+
+## Download and verify the package
+
+<Steps>
+  <Step title="Download">
+    Download the package from `downloads.blindsight.io`. It holds the image, a
+    guide, the setup files for Podman, Docker and OpenShift, and a signed list of
+    checksums:
+
+    | File | Link |
+    |---|---|
+    | Package (about 91 MB, the main download) | [blindsight-gateway-1.0.0-package.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz) |
+    | Checksum of the package | [blindsight-gateway-1.0.0-package.tar.gz.sha256](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256) |
+    | The image alone | [blindsight-gateway-1.0.0.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0.tar.gz) |
+    | Signed checksum list | [SHA256SUMS](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS), [SHA256SUMS.sig](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS.sig) |
+    | Signing key | [blindsight-delivery.pub](https://downloads.blindsight.io/gateway/1.0.0/blindsight-delivery.pub) |
+
+    The **Egress gateway** page in the console shows the same links and the
+    fingerprint of the signing key. If the gateway host has no internet access,
+    download on another machine and copy the file across.
+
+    ```bash
+    curl -fLO https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz
+    curl -fLO https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256
+    sha256sum -c blindsight-gateway-1.0.0-package.tar.gz.sha256    # expect: blindsight-gateway-1.0.0-package.tar.gz: OK
+    tar -xzf blindsight-gateway-1.0.0-package.tar.gz && cd blindsight-gateway-1.0.0
+    ```
+
+    The `.sha256` check only catches a broken download. The signed check in the next
+    step is the one that proves the files come from Blindsight.
+
+    The folder holds:
+
+    | File | What it is |
+    | ---- | ---------- |
+    | `blindsight-gateway-1.0.0.tar.gz`, `blindsight-gateway-1.0.0.tar` | The image, gzipped (45 MB) and plain (130 MB). `podman load` and `docker load` read either. |
+    | `README.md` | The delivery guide |
+    | `podman/blindsight-gateway.container`, `podman/gateway.env`, `podman/user-delegate-cpu.conf` | Quadlet unit, settings file, and an optional CPU delegation file |
+    | `docker/compose.yaml`, `docker/gateway.env` | Compose file and settings file |
+    | `openshift/gateway.yaml` | ConfigMap, Secret, Deployment, Services, PodDisruptionBudget and NetworkPolicy |
+    | `SHA256SUMS`, `SHA256SUMS.sig`, `blindsight-delivery.pub` | The checksums of every file, their signature, and the key that checks it |
+    | `signing/` | The scripts Blindsight used to sign. You do not run them. |
+  </Step>
+
+  <Step title="Verify">
+    Run these in the unpacked folder, before you copy or load anything. You need
+    OpenSSL 3 (RHEL 9 and Ubuntu 24.04 have it).
+
+    ```bash
+    # 1. The key is Blindsight's: compare the output with the fingerprint in the console
+    openssl pkey -pubin -in blindsight-delivery.pub -outform DER | openssl dgst -sha256
+    # 2. The checksum list is signed by Blindsight
+    openssl pkeyutl -verify -pubin -inkey blindsight-delivery.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+    # 3. Every file matches the list (on macOS: shasum -a 256 -c SHA256SUMS)
+    sha256sum -c SHA256SUMS
+    ```
+
+    Expected output:
+
+    - step 1 prints a SHA-256 value that matches the fingerprint the console shows;
+    - step 2 prints `Signature Verified Successfully`;
+    - step 3 prints one line per file, each ending in `: OK`, and no line says
+      `FAILED`.
+
+    Never use a file whose signature or checksum fails. Do not edit a file before
+    you have verified it. Edit copies, and keep the folder as delivered so that you
+    can repeat the check later.
+  </Step>
+</Steps>
+
+## Register the gateway in the console
+
+Registering gives the gateway a token. The gateway uses the token only to send its
+heartbeat, so the console can show whether it works. The token opens nothing else.
+
+You need a role with the permission **Manage the Blindsight Inspector**. A workspace
+can register up to 10 gateways.
+
+<Steps>
+  <Step title="Open the page">
+    In the console, open **People and devices → Device settings → Egress gateway**,
+    and switch the page to **Edit**. With no gateway yet, the page is the setup.
+    With one already, open **Add a gateway**.
+  </Step>
+  <Step title="Answer the questions">
+    - **Name it**: a **Gateway name** for the console, for example `Main site`; the
+      **Address devices use to reach it**, the name from
+      [Before you start](#before-you-start), for example `gw.example.internal` (add
+      a port only if devices reach it on a port other than 3128); and **Where it
+      runs**: Podman on RHEL, Docker, or OpenShift.
+    - **Device networks**: your laptop and VDI ranges. The field starts with every
+      private range; narrow it.
+    - **Admin network**: optional. Empty means only the gateway host may read port 9090.
+    - **Outbound proxy**: optional, as `http://host:port`. The console does not take
+      a user name or password here. If your proxy needs Basic credentials, add them
+      to the file by hand afterwards; see
+      [Gateway settings](/endpoint/plan/gateway-settings#outbound-proxy).
+    - **Virtual desktops share one outgoing address**: tick it if many sessions
+      leave through one NAT address.
+  </Step>
+  <Step title="Create gateway.env">
+    Select **Create gateway.env**. This registers the gateway and puts its token in
+    the file.
+
+    <Warning>
+      The token is shown **once**. Copy or download `gateway.env` now. If you lose
+      it, rotate the token (see [Rotate the token](/endpoint/plan/gateway-operate#rotate-the-token)).
+    </Warning>
+
+    The page then shows the commands, the firewall rules and the `GatewayURL` value,
+    all filled in from your answers. The copy button at the end gives every step as
+    text for a change ticket, without the token.
+
+    For Podman, the console's commands are a summary. Install with the steps on
+    [Install with Podman](/endpoint/plan/gateway-podman): they run every `podman` and `systemctl --user` command as the service user
+    with the `U` helper, which the summary does not show.
+  </Step>
+</Steps>
+
+The file looks like this:
+
+```bash
+GATEWAY_TOKEN=rsgw_...
+GATEWAY_PUBLIC_NAME=gw.example.internal
+GATEWAY_CLIENT_CIDRS=10.20.0.0/16
+GATEWAY_ADMIN_CIDRS=10.99.0.0/24,127.0.0.1/32
+```
+
+The console always adds `127.0.0.1/32` to the admin networks, so the container's own
+health check can read `/healthz`. Keep it.
+
+The gateway appears in the console as **Waiting for check-in** until its first
+heartbeat, which comes within a minute of starting.
+
+<Note>
+  A gateway started with no token still relays. It does not report, so it does not
+  appear in the console, and its own `/healthz` and log say `not_registered`. Add a
+  token when you are ready, and restart it.
+</Note>
+
+## Next
+
+Install the gateway with [Podman](/endpoint/plan/gateway-podman),
+[Docker](/endpoint/plan/gateway-docker) or [OpenShift](/endpoint/plan/gateway-openshift).

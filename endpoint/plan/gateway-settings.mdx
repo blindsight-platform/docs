@@ -1,0 +1,167 @@
+---
+title: "Gateway settings"
+description: "Every setting of the Blindsight egress gateway: its name, default, allowed values and when to change it."
+---
+
+The gateway reads its settings from environment variables, once, at start. With
+Podman and Docker they come from `gateway.env`. On OpenShift they come from the
+ConfigMap `gateway-config` and the Secret `gateway-token`.
+
+Rules for `gateway.env`:
+
+- one `KEY=value` per line, with no quotes and no spaces around `=`;
+- keep it readable by the service user only (`chmod 600`): it holds the token;
+- keep it out of version control;
+- after any change, restart the gateway. Settings are not read again while it runs.
+
+A wrong value stops the start. The log then has one `config_error` line that names
+the variable, and the process exits with code 64. With `Restart=always` (Podman) or
+`unless-stopped` (Docker) the runtime keeps trying every few seconds until you fix
+the value.
+
+## The settings you set
+
+These four cover most installs. The console writes them for you.
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| `GATEWAY_TOKEN` | None | The token the console shows once, starting with `rsgw_` | Always set it. Without it the gateway still relays but does not report: it does not appear in the console, and `/healthz` lists `not_registered`. Change it when you rotate the token. |
+| `GATEWAY_PUBLIC_NAME` | None | A host name or IP address, with no scheme, port or path | Set it to the name devices use in `GatewayURL`, for example `gw.example.internal`. The console matches devices to this gateway by this name and port, and the PAC helper writes it. |
+| `GATEWAY_CLIENT_CIDRS` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,127.0.0.1/32` | A comma-separated list of IPv4 or IPv6 ranges, such as `10.20.0.0/16`. A bare address is one host. | Narrow it to your laptop and VDI networks, as the gateway sees them. Behind a load balancer that hides the laptop's address, use the balancer's subnets. With a full-tunnel VPN, include the VPN address pool. |
+| `GATEWAY_ADMIN_CIDRS` | `127.0.0.1/32,::1/128` (the gateway host only) | A comma-separated list of ranges | Add your admin and monitoring networks so they can read port 9090. Keep `127.0.0.1/32`: the container's own health check comes from there. |
+
+The device networks are checked on every new connection on 3128. An address outside
+them gets `403` with the reason `client_not_allowed`. The admin networks are checked
+on every request on 9090. An address outside them gets `403 Forbidden`.
+
+## Outbound proxy
+
+Set these only if the gateway must leave your network through your own proxy.
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| `GATEWAY_UPSTREAM_PROXY` | None (the gateway connects directly) | `http://host:port` or `http://user:password@host:port`. Plain `http://` only; an `https://` proxy address is refused. No path. | When the gateway may not reach the internet directly. |
+| `GATEWAY_UPSTREAM_PROXY_FILE` | None | The path of a file whose first line is the proxy address in the same form | Instead of `GATEWAY_UPSTREAM_PROXY`, when the address holds a password and you want it in a mounted secret. Set one of the two, not both. |
+
+How it works:
+
+- The gateway sends `CONNECT platform.blindsight.io:443` to your proxy **by name**.
+  Your proxy resolves the name, not the gateway.
+- **Recommended:** on your proxy, let the gateway's address reach the two Blindsight
+  hosts without sign-in. Then no password is stored on the gateway.
+- **Or** use a service account with Basic credentials:
+  `GATEWAY_UPSTREAM_PROXY=http://svc-blindsight:password@proxy.example.internal:8080`.
+  Percent-encode special characters in the user name and password (`@` is `%40`,
+  `:` is `%3A`). The connection to your proxy is plain HTTP, so the credentials
+  travel unencrypted on that hop.
+- Kerberos and NTLM are not supported. If your proxy allows nothing else, use the
+  address exception, or let the gateway reach the internet through your firewall
+  directly.
+- Your proxy must not inspect TLS for the two Blindsight hosts.
+- The gateway checks every 30 seconds that it can open a TCP connection to your
+  proxy. While it cannot, `/healthz` answers `503` with `upstream_unreachable`.
+- If your proxy answers `407` (sign-in required), each tunnel fails with
+  `upstream_407` in the log and the laptop gets HTTP `502`. The console shows the
+  gateway as **Not working**, with "Its proxy asks for a sign-in".
+
+## Allow-list
+
+The gateway relays only to an exact list of host names, on port 443 only.
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| (built in) | `platform.blindsight.io`, `downloads.blindsight.io` | | Cannot be removed. |
+| `GATEWAY_ALLOW_CLOUDFLARE` | Off | `1`, `true`, `yes` or `on` to turn it on | Turn it on when Macs use the gateway. It adds `www.cloudflare.com`, where Macs read Cloudflare's published address list through the gateway. Also allow that host on your firewall. |
+| `GATEWAY_EXTRA_HOSTS` | None | Up to 20 exact host names, comma separated. A wildcard, a leading dot or an address stops the start. | Only when Blindsight asks you to add a host. |
+| `GATEWAY_ALLOW_PRIVATE_TARGETS` | Off | `1` to turn it on | Leave it off. Without an outbound proxy, the gateway refuses a Blindsight name that resolves to a loopback, private, link-local or multicast address (`403 private_target`). If your internal DNS answers the Blindsight names with internal addresses, fix the DNS answer for the gateway host instead. |
+
+## Ports and addresses
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| `GATEWAY_PORT` | `3128` | 0 to 65535 | Leave it. The gateway runs as a non-root user and cannot open a port below 1024. To offer devices another port, change the published port instead (for example `PublishPort=8080:3128` or `-p 8080:3128`) and set `GATEWAY_PUBLIC_PORT`. |
+| `GATEWAY_BIND` | `0.0.0.0` | An address of the host or container | Leave it in a container. It matters only with host networking. |
+| `GATEWAY_ADMIN_PORT` | `9090` | 0 to 65535 | Leave it. The image's health check and the OpenShift probes read port 9090. |
+| `GATEWAY_ADMIN_BIND` | `0.0.0.0` | An address | Leave it in a container: to keep 9090 on a management address, publish it on that address instead (see [Podman](/endpoint/plan/gateway-podman) or [Docker](/endpoint/plan/gateway-docker)). With host networking, set it to the management address. |
+| `GATEWAY_PUBLIC_PORT` | The value of `GATEWAY_PORT` | 1 to 65535 | Set it when devices reach the gateway on another port than 3128: a NodePort, a load balancer port, or a published port. |
+
+<Warning>
+  On OpenShift and Kubernetes, keep `enableServiceLinks: false` in the Deployment.
+  Otherwise Kubernetes sets `GATEWAY_PORT` and `GATEWAY_ADMIN_PORT` to values like
+  `tcp://10.0.0.1:3128` from the Services, and the gateway refuses to start.
+</Warning>
+
+## Limits and timeouts
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| `GATEWAY_MAX_PER_CLIENT` | `64` | 1 to 100000 | Raise it to `256` when many virtual desktops or laptops leave through one NAT address, or through one VPN concentrator address. Past the limit, new tunnels from that address get `503` with the reason `limit`. |
+| `GATEWAY_MAX_TUNNELS` | `2000` | 1 to 100000 | Open tunnels in all. Rarely needs a change. |
+| `GATEWAY_IDLE_SECONDS` | `900` | 0.2 to 86400 | A tunnel with no traffic either way for this long is closed. |
+| `GATEWAY_CONNECT_SECONDS` | `10` | 0.2 to 120 | How long a laptop may take to send its request, and how long the onward connection may take. Raise it only for a slow proxy. |
+| `GATEWAY_DRAIN_SECONDS` | `25` | 0 to 600 | How long open tunnels may finish after a stop. If you raise it, also raise the stop grace of your runtime (35 seconds in the supplied files) above it. |
+
+## Registration and health
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| `GATEWAY_TOKEN_FILE` | None | The path of a file whose first line is the token | Instead of `GATEWAY_TOKEN`, when the token comes from a mounted secret file. If both are set they must hold the same token. |
+| `GATEWAY_REQUIRE_REGISTRATION` | Off | `1` to turn it on | See below. |
+| `GATEWAY_INSTANCE_ID` | The host name of the container | 1 to 64 letters, digits, dots, dashes or underscores | Each copy reports under this name, so two copies with one token show as two copies in the console. Set it when copies would otherwise share a host name. |
+| `GATEWAY_HEARTBEAT_SECONDS` | `60` | 0.2 to 3600 | Leave it. The console reads a gateway as **Not reporting** after 5 minutes without a heartbeat. |
+| `GATEWAY_PLATFORM_URL` | `https://platform.blindsight.io` | An `https://` address | Change it only if Blindsight tells you to. |
+| `GATEWAY_PROFILE` | `production` | `production` or `staging` | Leave it. `staging` is for a workspace on Blindsight's staging platform only: it relays `staging.blindsight.io` instead of `platform.blindsight.io`. The console adds it when it runs on staging. |
+| `GATEWAY_ALLOW_PLAIN_PLATFORM` | Off | `1` | Never in production. It allows an `http://` platform address for a lab, and the token then travels unencrypted. |
+
+By default `/healthz` answers `200` while the gateway can carry traffic, even when its
+token is missing or refused or Blindsight is unreachable. That keeps a readiness
+probe or load balancer from taking a working relay out of service. With
+`GATEWAY_REQUIRE_REGISTRATION=1`, those three conditions also make `/healthz` answer
+`503`. Then the container shows as unhealthy, and on OpenShift the pods leave the
+Service and devices lose their path. Use it only if you want that.
+
+## Inbound sign-in
+
+| Variable | Default | Allowed values | When to change it |
+| -------- | ------- | -------------- | ----------------- |
+| `GATEWAY_INBOUND_BASIC_FILE` | None (no sign-in) | The path of a file with one line, `user:password` | Leave it unset. The Blindsight agent never sends credentials to the gateway: `GatewayURL` does not accept a user name or password. With this set, every agent is refused with `407 auth_required`. Limit who may connect with `GATEWAY_CLIENT_CIDRS` and your firewall instead. |
+
+## Logging
+
+There is no log setting. The gateway writes one JSON object per line to standard
+output, and your runtime keeps it: the journal for Podman, the `json-file` driver
+for Docker (20 MB files, five kept, in the supplied files), and the pod log on
+OpenShift. To send the log to a collector, use your runtime's log driver or your
+cluster's log forwarding. See [Logs](/endpoint/plan/gateway-operate#logs) for the
+fields.
+
+## Examples
+
+A direct gateway for laptops in `10.20.0.0/16`, monitored from `10.99.0.0/24`:
+
+```bash
+GATEWAY_TOKEN=rsgw_...
+GATEWAY_PUBLIC_NAME=gw.example.internal
+GATEWAY_CLIENT_CIDRS=10.20.0.0/16
+GATEWAY_ADMIN_CIDRS=10.99.0.0/24,127.0.0.1/32
+```
+
+Behind a proxy, with Macs, and with virtual desktops behind one NAT address:
+
+```bash
+GATEWAY_TOKEN=rsgw_...
+GATEWAY_PUBLIC_NAME=gw.example.internal
+GATEWAY_CLIENT_CIDRS=10.20.0.0/16,10.40.0.0/16
+GATEWAY_ADMIN_CIDRS=10.99.0.0/24,127.0.0.1/32
+GATEWAY_UPSTREAM_PROXY=http://proxy.example.internal:8080
+GATEWAY_ALLOW_CLOUDFLARE=1
+GATEWAY_MAX_PER_CLIENT=256
+```
+
+To confirm what the gateway read, look at its first log line. The `started` line
+lists the port, the admin port, the allowed hosts, the proxy (without credentials),
+and whether a token is set:
+
+```json
+{"time":"2026-12-04T09:00:00.000Z","event":"started","version":"1.0.0","profile":"production","port":3128,"admin_port":9090,"hosts":["platform.blindsight.io","downloads.blindsight.io"],"upstream":null,"registered":true,"inbound_basic":false,"allow_private_targets":false}
+```

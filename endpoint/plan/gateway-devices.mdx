@@ -1,0 +1,252 @@
+---
+title: "Point devices at the gateway"
+description: "Send the agent's calls to Blindsight through the egress gateway on Windows and macOS with any MDM or Group Policy, or with a PAC rule, then block the direct path."
+---
+
+The agent sends its calls to Blindsight through the gateway once you tell it where
+the gateway is. This needs desktop **3.0.0**, the next release. Desktop 2.1.5 does
+not use the gateway.
+
+There are two ways:
+
+| | The `GatewayURL` setting (recommended) | A PAC rule |
+| - | -------------------------------------- | ---------- |
+| Windows | Yes | Yes |
+| macOS | Yes | Yes |
+| Route | Every call to Blindsight goes only through the gateway. No other proxy and no direct attempt. | The agent follows your PAC file, as it does for any proxy. |
+| Two gateways | One address: put two gateways behind your internal TCP load balancer and use its name | List both in the PAC; the agent tries them in order |
+| Who can change it | Only an administrator, through the machine setting | Whoever controls the PAC file |
+
+Inspected AI traffic uses neither. It keeps the route it had before.
+
+## The GatewayURL setting
+
+The value is the gateway address, for example `http://gw.example.internal:3128`.
+
+- Use `http://`, the name devices resolve, and the port. Always write the port:
+  without one the agent uses port 80.
+- No user name, no password, no path, no trailing slash, no spaces. A value with any
+  of these is refused (see [A wrong value](#a-wrong-value)).
+- `gw.example.internal:3128` without `http://` is read as `http://gw.example.internal:3128`.
+- The host must match the gateway's `GATEWAY_PUBLIC_NAME`, so the console can count
+  the device under that gateway.
+
+The agent reads the setting again every 30 seconds. Setting, changing or removing it
+on a running agent applies to the next call, with no restart.
+
+### Windows
+
+The setting is the string value `GatewayURL` under `HKLM\SOFTWARE\Blindsight`, in the
+**64-bit** registry view. Set it in one of these ways.
+
+**At install,** with the MSI property `GATEWAY`:
+
+```bat
+msiexec /i Blindsight-<version>.msi /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token" GATEWAY="http://gw.example.internal:3128"
+```
+
+The installer writes `GatewayURL` and keeps it across updates. Use this in any
+deployment tool that runs an MSI command line. See
+[Silent install](/endpoint/plan/silent-install) for the other properties.
+
+**After install,** with any tool that can write a machine registry value or run a
+command as SYSTEM: Group Policy (Computer Configuration, Preferences, Windows
+Settings, Registry), your MDM's registry or script feature, or a configuration
+management tool. As a command:
+
+```bat
+reg add "HKLM\SOFTWARE\Blindsight" /v GatewayURL /t REG_SZ /d "http://gw.example.internal:3128" /f /reg:64
+```
+
+Keep `/reg:64`. A 32-bit tool without it writes to `WOW6432Node`, which the agent
+does not read. To check a device:
+
+```bat
+reg query "HKLM\SOFTWARE\Blindsight" /v GatewayURL /reg:64
+```
+
+An uninstall can remove the value. Set it again from your management tool when you
+reinstall.
+
+### macOS
+
+The setting is the key `GatewayURL` in the `dev.blindsight` managed preferences,
+delivered by a configuration profile to the **device** (System scope), not to the
+user. The agent reads only `/Library/Managed Preferences/dev.blindsight.plist`, where
+a device profile lands. A user profile is never read, so a person cannot set or
+remove the gateway.
+
+Add the key to the same profile that carries your other `dev.blindsight` keys
+(`CloudBaseURL`, `EnrollmentToken`, `WorkspaceId`; see
+[Silent install](/endpoint/plan/silent-install)). In an MDM that offers a custom
+settings payload, use the domain `dev.blindsight` and add:
+
+```xml
+<key>GatewayURL</key>
+<string>http://gw.example.internal:3128</string>
+```
+
+In a full profile, the key sits inside the `com.apple.ManagedClient.preferences`
+payload, under `dev.blindsight`, `Forced`, `mcx_preference_settings`. To check a Mac:
+
+```bash
+sudo defaults read "/Library/Managed Preferences/dev.blindsight" GatewayURL
+```
+
+Macs also fetch Cloudflare's published address list. With Macs behind the gateway,
+set `GATEWAY_ALLOW_CLOUDFLARE=1` on the gateway and allow `www.cloudflare.com` on its
+outbound path.
+
+### Remove the setting
+
+To take a device off the gateway, remove the value with the same tool that set it.
+The agent goes back to its usual route at its next read, within a minute, with no
+restart. On Windows, as a command:
+
+```bat
+reg delete "HKLM\SOFTWARE\Blindsight" /v GatewayURL /f /reg:64
+```
+
+On a Mac, remove the `GatewayURL` key from the `dev.blindsight` profile and deliver
+the profile again.
+
+Remove it only where the device can again reach Blindsight another way: on the
+direct path, or through your proxy.
+
+### A wrong value
+
+A `GatewayURL` that is present but not usable (a user name or password, a path, a
+space, another scheme, a value that cannot be read) is never ignored, and the agent
+never goes around it. Calls to Blindsight are refused until it is fixed:
+
+- the device stops reporting, and the console shows it **Offline** after 5 minutes;
+- protection on the device keeps running from the policy it holds;
+- the agent log says `GatewayURL is set but ...: calls to the Blindsight hosts are refused until it is fixed`;
+- on Windows, `C:\ProgramData\Blindsight\install-status.json` has the code
+  `gateway_setting_invalid`.
+
+Fix the value, and the device reports again within a minute.
+
+## The PAC option
+
+The agent's calls to Blindsight follow the machine's PAC file on Windows and on macOS.
+A rule that sends the two Blindsight hosts to the gateway is then enough:
+
+```js
+if (host == "platform.blindsight.io" || host == "downloads.blindsight.io")
+  return "PROXY gw.example.internal:3128";
+```
+
+With two gateways, list both and the agent tries them in order:
+`"PROXY gw1.example.internal:3128; PROXY gw2.example.internal:3128"`. Every other host
+keeps your existing rules, including AI services.
+
+The gateway serves this rule as a helper function, so you can copy it rather than
+write it. From your admin network:
+
+```bash
+curl -s "http://gw.example.internal:9090/proxy.pac?snippet=1"
+```
+
+It returns, with your `GATEWAY_PUBLIC_NAME` and port:
+
+```js
+// Blindsight egress gateway. Merge this function into your PAC and call it first:
+//   var gw = blindsightGateway(host);  if (gw !== null) { return gw; }
+// It answers only for the Blindsight hosts below and returns null for every other host,
+// so your own rules keep deciding the rest.
+function blindsightGateway(host) {
+  switch ((host || "").toLowerCase()) {
+    case "platform.blindsight.io":
+    case "downloads.blindsight.io":
+      return "PROXY gw.example.internal:3128";
+  }
+  return null;
+}
+```
+
+Paste it into your PAC file and call it first in `FindProxyForURL`:
+
+```js
+function FindProxyForURL(url, host) {
+  var gw = blindsightGateway(host);
+  if (gw !== null) { return gw; }
+  // your own rules, unchanged
+}
+```
+
+<Warning>
+  Host the PAC file on **your own** PAC server, as you do today. Never point devices
+  at the gateway for the PAC file itself: port 9090 answers only your admin
+  networks, and it is not built to serve a fleet. `/proxy.pac` without
+  `?snippet=1` adds a stand-alone `FindProxyForURL` that sends every other host
+  direct. It is for a lab machine only; never use it as your company PAC.
+</Warning>
+
+Set the PAC file machine-wide (Group Policy, your MDM, or browser policy), and set it
+before the agent is installed, so the agent records it first.
+
+<Warning>
+  Do not point a machine-wide `HTTPS_PROXY`, or a fixed WinINET proxy, at the
+  gateway. The agent's route for inspected AI traffic uses the same setting first,
+  so AI traffic would be sent to the gateway and refused.
+</Warning>
+
+## VPNs
+
+The agent reaches the gateway like any other host on your network, so the VPN
+decides whether it can.
+
+- **Full-tunnel VPN** (for example Cisco AnyConnect with all traffic tunnelled). The
+  laptop's connection to the gateway goes through the tunnel and arrives from the
+  VPN address pool. Add that pool to `GATEWAY_CLIENT_CIDRS`. If the VPN concentrator
+  translates many laptops to one address, the gateway sees that one address: add it,
+  and raise `GATEWAY_MAX_PER_CLIENT` to `256`.
+- **Split-tunnel VPN.** Make sure the gateway's address is routed into the tunnel, and
+  that the VPN's DNS resolves the gateway name.
+- **Off the network.** With `GatewayURL` set, a laptop that cannot reach the gateway
+  (at home without the VPN, for example) cannot reach Blindsight at all. Protection
+  keeps running from its last policy, but the device stops reporting and takes no
+  new policy until it is back on the network. If people work away from the office
+  without an always-on VPN, plan for this, or keep those laptops on the direct path.
+- **VPN kill switch.** A VPN that blocks traffic outside its tunnel can also block the
+  agent. Exclude `BlindsightAgent.exe` from the kill switch, as described in
+  [Fleet rollout](/endpoint/fleet-rollout#vpns-cloud-machines-and-virtual-desktops).
+
+## Roll it out
+
+<Steps>
+  <Step title="One device first">
+    Set `GatewayURL` on one enrolled device, with the direct path still open.
+  </Step>
+  <Step title="Check it">
+    Within a minute or two:
+
+    - the gateway log shows `tunnel` lines from that laptop's address to
+      `platform.blindsight.io` with `"outcome":"ok"`;
+    - the device stays **Active** in the console;
+    - on the gateway's row in **Egress gateway**, **Devices through it** lists the
+      device.
+
+    See [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
+  </Step>
+  <Step title="The fleet">
+    Push the setting to the rest of the fleet with the same tool.
+  </Step>
+  <Step title="Block the direct path">
+    See below.
+  </Step>
+</Steps>
+
+## Block the direct path
+
+When the devices report through the gateway, block TCP 443 from your laptop and VDI
+networks to `platform.blindsight.io` and `downloads.blindsight.io` at your firewall
+or proxy. Block by name, since the addresses change. An agent then reaches Blindsight
+only through the gateway.
+
+Before you block, check in the console that no device still goes direct. On the
+Egress gateway page, the device count shows how many devices reach Blindsight through
+each gateway, through another proxy, or directly. A device on desktop 2.1.5 is
+counted as **not reported yet**, never as 0, and it loses its connection to
+Blindsight when you block the direct path.
