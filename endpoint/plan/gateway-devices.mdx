@@ -97,6 +97,22 @@ Macs also fetch Cloudflare's published address list. With Macs behind the gatewa
 set `GATEWAY_ALLOW_CLOUDFLARE=1` on the gateway and allow `www.cloudflare.com` on its
 outbound path.
 
+### Remove the setting
+
+To take a device off the gateway, remove the value with the same tool that set it.
+The agent goes back to its usual route at its next read, within a minute, with no
+restart. On Windows, as a command:
+
+```bat
+reg delete "HKLM\SOFTWARE\Blindsight" /v GatewayURL /f /reg:64
+```
+
+On a Mac, remove the `GatewayURL` key from the `dev.blindsight` profile and deliver
+the profile again.
+
+Remove it only where the device can again reach Blindsight another way: on the
+direct path, or through your proxy.
+
 ### A wrong value
 
 A `GatewayURL` that is present but not usable (a user name or password, a path, a

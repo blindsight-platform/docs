@@ -136,6 +136,10 @@ can register up to 10 gateways.
     The page then shows the commands, the firewall rules and the `GatewayURL` value,
     all filled in from your answers. The copy button at the end gives every step as
     text for a change ticket, without the token.
+
+    For Podman, the console's commands are a summary. Install with the steps on this
+    page: they run every `podman` and `systemctl --user` command as the service user
+    with the `U` helper, which the summary does not show.
   </Step>
 </Steps>
 
@@ -196,6 +200,10 @@ Podman 4.4 does not expand `%h` in that line, so the path must be written out.
     podman --version                            # 4.4 or later
     ```
 
+    If `podman --version` says "command not found", Podman is not installed yet:
+    install it from your RHEL repositories with `sudo dnf install -y podman`, then
+    check the version again.
+
     On RHEL images in public clouds, `dnf install podman` installs Podman 5.x. A
     Podman 4 system is one whose packages are version-locked. On such a system,
     `dnf install -y passt` from an unlocked repository installs the newest `passt`;
@@ -229,7 +237,13 @@ Podman 4.4 does not expand `%h` in that line, so the path must be written out.
     ```
 
     `/path/to/gateway.env` is the file the console's **Create gateway.env** step gave
-    you. Use the unit file from the package; do not retype it.
+    you. If you downloaded it on your own computer, copy it to the gateway host first
+    (for example with `scp`) and keep it readable by you only (`chmod 600`). Use the
+    unit file from the package; do not retype it.
+
+    After the install, delete your own copies of `gateway.env`, on the host and on your
+    computer (for example `shred -u /path/to/gateway.env`). They hold the token; the
+    gateway needs only its own copy.
 
     Without the console's file, copy the package's example instead and edit the
     **copy**, never the verified original:

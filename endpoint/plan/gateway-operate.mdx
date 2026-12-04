@@ -190,8 +190,11 @@ schedule.
   <Step title="Put it on the gateway">
     Replace the `GATEWAY_TOKEN=` line in `gateway.env` with the new one, then restart:
 
-    - Podman: `U systemctl --user restart blindsight-gateway.service`
-    - Docker: `cd /opt/blindsight-gateway && sudo docker compose up -d --force-recreate`
+    - Podman: `sudoedit /home/blindsight-gw/blindsight-gateway/gateway.env`, then
+      `U systemctl --user restart blindsight-gateway.service`. `sudoedit` keeps the
+      file's owner `blindsight-gw` and mode 600.
+    - Docker: `sudoedit /opt/blindsight-gateway/gateway.env`, then
+      `cd /opt/blindsight-gateway && sudo docker compose up -d --force-recreate`
       (with `docker run`: remove the container and run it again; a plain
       `docker restart` keeps the old settings)
     - OpenShift: recreate the Secret from a file, then
@@ -278,7 +281,8 @@ rise in `gateway_failures_total`, or a rise in
 
 <Warning>
   First move devices off the gateway: remove `GatewayURL` (or the PAC rule), and
-  reopen the direct path or another route. A device whose `GatewayURL` points at a
+  reopen the direct path or another route. See
+  [Remove the setting](/endpoint/plan/gateway-devices#remove-the-setting). A device whose `GatewayURL` points at a
   gateway that is gone cannot reach Blindsight.
 </Warning>
 
