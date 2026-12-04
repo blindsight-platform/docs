@@ -33,8 +33,10 @@ gateway's name.
     ```
 
     - `403 Forbidden`: your address is not in `GATEWAY_ADMIN_CIDRS`. A request from
-      the gateway host itself arrives as the host's own address on Podman, and as the
-      bridge address `172.x.0.1` on Docker, not as `127.0.0.1`.
+      the gateway host itself arrives as the bridge address `172.x.0.1` on Docker. On
+      Podman it depends on the `passt` version: it can arrive as the host's own
+      address (refused unless listed), or as `127.0.0.1` (answered). For a check on
+      the host, use `podman healthcheck run` or `docker inspect` instead.
     - `"platform":{"registered":false}` and `"reasons":["not_registered"]`: no token is
       set.
     - `"platform":{"reachable":false}`: the heartbeat did not reach Blindsight. See
@@ -313,6 +315,10 @@ console.
 | Symptom | Cause | Fix |
 | ------- | ----- | --- |
 | The Podman service fails with `status=127` and no log | `Network=pasta` without the `passt` package | `sudo dnf install -y passt`, then start the service again. Or use `Network=slirp4netns:port_handler=slirp4netns` or `Network=host`. |
+| `Failed to connect to bus: No medium found` | `systemctl --user` run through `sudo -iu blindsight-gw` or `su - blindsight-gw` | Use the `U` helper or `sudo machinectl shell blindsight-gw@`. See [Podman on RHEL 9](/endpoint/plan/gateway-install#podman-on-rhel-9). |
+| `Unit blindsight-gateway.service could not be found` or `no container with name or ID "blindsight-gateway"` | The command ran as you, not as `blindsight-gw` | Run it with the `U` helper. |
+| The service starts but cannot find `localhost/blindsight-gateway:1.0.0` | The image was loaded by another user, so it is in another image store | `U podman load -i /home/blindsight-gw/blindsight-gateway-1.0.0.tar.gz` |
+| The gateway comes back seconds after `podman stop` | `Restart=always` in the unit | Stop it with `U systemctl --user stop blindsight-gateway.service`. |
 | The Podman service fails with exit code 125 on Podman 4.4 | `EnvironmentFile=` uses `%h`, which Podman 4.4 does not expand | Write the absolute path, as in the supplied unit. |
 | A `podman` command run through `sudo -u` stops at once | Your working directory (for example your own home) is one the service user cannot read | Use the `U` helper, which runs `cd /` first. |
 | `podman logs` says "passthrough log driver" | Podman 4.4 sends the log to the journal | `sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service` |
@@ -326,7 +332,7 @@ console.
 | Every laptop shows as `172.17.0.1` | Rootless Docker with its default port driver | Set `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns`. See [Docker pitfalls](/endpoint/plan/gateway-install#docker-pitfalls). |
 | Every laptop shows as one or a few load balancer or VPN addresses | The load balancer or VPN concentrator replaces the address | Use an address-keeping load balancer (`externalTrafficPolicy: Local`, internal NLB), or add those addresses to `GATEWAY_CLIENT_CIDRS` and raise `GATEWAY_MAX_PER_CLIENT`. |
 | `403 Forbidden` on port 9090 | The asking address is not in `GATEWAY_ADMIN_CIDRS` (default: the gateway host only) | Add your admin network. |
-| A `curl` from the gateway host itself to port 9090 is refused | The request arrives as the host's own address (Podman) or the Docker bridge address, not `127.0.0.1` | Use `podman healthcheck run` or `docker inspect`, or add the host's address to `GATEWAY_ADMIN_CIDRS`. |
+| A `curl` from the gateway host itself to port 9090 is refused | The request arrives as the Docker bridge address, or on Podman, with some `passt` versions, as the host's own address, not as `127.0.0.1` | Use `podman healthcheck run` or `docker inspect`, or add the host's address to `GATEWAY_ADMIN_CIDRS`. |
 | A firewall rule on 3128 or 9090 has no effect on Docker | Docker publishes ports ahead of ufw and firewalld | Rely on the gateway's CIDR lists, publish on one address, or add a `DOCKER-USER` rule with `--ctdir ORIGINAL`. |
 | `403 client_not_allowed` | The laptop's address is outside `GATEWAY_CLIENT_CIDRS`, or something hides it | Add the range. If every laptop has the same address, see the rows above. |
 | `client_not_allowed` every 20 seconds from one address on OpenShift | The liveness check, from the node's management address | Expected. Ignore it. |
