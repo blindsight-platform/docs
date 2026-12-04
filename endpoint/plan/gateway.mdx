@@ -19,7 +19,10 @@ The egress gateway pages:
 | Page | What it covers |
 | ---- | -------------- |
 | This page | What the gateway does, the ports, the firewall, the host, and the order of the work |
-| [Install the gateway](/endpoint/plan/gateway-install) | Download and verify the package, register the gateway in the console, then install it with Podman, Docker or OpenShift |
+| [Before you install](/endpoint/plan/gateway-install) | The values to collect, download and verify the package, and register the gateway in the console to get its `gateway.env` |
+| [Install with Podman](/endpoint/plan/gateway-podman) | Rootless Podman quadlet on RHEL 9, run by systemd as a service user |
+| [Install with Docker](/endpoint/plan/gateway-docker) | Docker Engine with Compose or `docker run` |
+| [Install on OpenShift](/endpoint/plan/gateway-openshift) | OpenShift 4 with the package's manifest |
 | [Gateway settings](/endpoint/plan/gateway-settings) | Every setting in `gateway.env`: name, default, allowed values and when to change it |
 | [Point devices at the gateway](/endpoint/plan/gateway-devices) | `GatewayURL` on Windows and macOS with any MDM or Group Policy, the PAC option, VPNs, and blocking the direct path |
 | [Run and troubleshoot the gateway](/endpoint/plan/gateway-operate) | Checks, what happens when the gateway is down, upgrades, token rotation, logs, metrics, uninstall, and a troubleshooting table |
@@ -70,7 +73,8 @@ Port 9090 answers only the addresses you list in `GATEWAY_ADMIN_CIDRS`. Everyone
 else gets `403 Forbidden`. The default is the gateway host itself only. To keep the
 port off the laptop network as well, publish it on the host's management address
 only, for example `10.99.0.5:9090:9090`. Each install method on
-[Install the gateway](/endpoint/plan/gateway-install) shows where.
+Each install page ([Podman](/endpoint/plan/gateway-podman),
+[Docker](/endpoint/plan/gateway-docker), [OpenShift](/endpoint/plan/gateway-openshift)) shows where.
 
 ## Firewall rules
 
@@ -129,9 +133,9 @@ coordination.
     [Register the gateway](/endpoint/plan/gateway-install#register-the-gateway-in-the-console).
   </Step>
   <Step title="Install and start it">
-    With [Podman](/endpoint/plan/gateway-install#podman-on-rhel-9),
-    [Docker](/endpoint/plan/gateway-install#docker) or
-    [OpenShift](/endpoint/plan/gateway-install#openshift-4).
+    With [Podman](/endpoint/plan/gateway-podman),
+    [Docker](/endpoint/plan/gateway-docker) or
+    [OpenShift](/endpoint/plan/gateway-openshift).
   </Step>
   <Step title="Check the gateway">
     Health, the console, and a test from a laptop network. See

@@ -82,7 +82,7 @@ The gateway relays only to an exact list of host names, on port 443 only.
 | `GATEWAY_PORT` | `3128` | 0 to 65535 | Leave it. The gateway runs as a non-root user and cannot open a port below 1024. To offer devices another port, change the published port instead (for example `PublishPort=8080:3128` or `-p 8080:3128`) and set `GATEWAY_PUBLIC_PORT`. |
 | `GATEWAY_BIND` | `0.0.0.0` | An address of the host or container | Leave it in a container. It matters only with host networking. |
 | `GATEWAY_ADMIN_PORT` | `9090` | 0 to 65535 | Leave it. The image's health check and the OpenShift probes read port 9090. |
-| `GATEWAY_ADMIN_BIND` | `0.0.0.0` | An address | Leave it in a container: to keep 9090 on a management address, publish it on that address instead (see [Install the gateway](/endpoint/plan/gateway-install)). With host networking, set it to the management address. |
+| `GATEWAY_ADMIN_BIND` | `0.0.0.0` | An address | Leave it in a container: to keep 9090 on a management address, publish it on that address instead (see [Podman](/endpoint/plan/gateway-podman) or [Docker](/endpoint/plan/gateway-docker)). With host networking, set it to the management address. |
 | `GATEWAY_PUBLIC_PORT` | The value of `GATEWAY_PORT` | 1 to 65535 | Set it when devices reach the gateway on another port than 3128: a NodePort, a load balancer port, or a published port. |
 
 <Warning>

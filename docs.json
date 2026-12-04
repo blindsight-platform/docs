@@ -71,6 +71,9 @@
                     "pages": [
                       "endpoint/plan/gateway",
                       "endpoint/plan/gateway-install",
+                      "endpoint/plan/gateway-podman",
+                      "endpoint/plan/gateway-docker",
+                      "endpoint/plan/gateway-openshift",
                       "endpoint/plan/gateway-settings",
                       "endpoint/plan/gateway-devices",
                       "endpoint/plan/gateway-operate"

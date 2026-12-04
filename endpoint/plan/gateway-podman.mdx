@@ -1,0 +1,205 @@
+---
+title: "Install with Podman"
+description: "Install the egress gateway as a rootless Podman quadlet on RHEL 9, run by systemd as a dedicated service user."
+---
+
+Do the steps in [Before you install](/endpoint/plan/gateway-install) first: download
+and verify the package, and register the gateway in the console to get its
+`gateway.env`.
+
+Rootless Podman, run by systemd as a dedicated service user. Tested on Podman 4.4, 4.9
+and 5.x on RHEL 9.
+
+<Warning>
+  Every `podman` and `systemctl --user` command below must run **as the service user
+  `blindsight-gw`**, not as you. Run as you, they act on your own user: the image goes
+  into your own image store, and you get `Unit blindsight-gateway.service could not be
+  found` or `no container with name or ID "blindsight-gateway"`. The obvious ways to
+  switch user do **not** work: `sudo -iu blindsight-gw systemctl --user ...` and
+  `su - blindsight-gw -c ...` both fail with `Failed to connect to bus: No medium
+  found`, because they do not set up the user's session.
+
+  Use the `U` helper below, which sets `XDG_RUNTIME_DIR` and `HOME` for that user. Or
+  open a full session as the user with `sudo machinectl shell blindsight-gw@` (from
+  the `systemd-container` package) and run the commands without `U` there.
+</Warning>
+
+The unit file uses the path `/home/blindsight-gw/blindsight-gateway/gateway.env`. If
+you name the service user differently, change the `EnvironmentFile=` line in
+`podman/blindsight-gateway.container` and every path below to that user's home.
+Podman 4.4 does not expand `%h` in that line, so the path must be written out.
+
+<Steps>
+  <Step title="Prepare the host">
+    As an administrator, in the unpacked package folder:
+
+    ```bash
+    sudo useradd --create-home blindsight-gw
+    sudo loginctl enable-linger blindsight-gw   # starts the user's service manager at boot, with no login
+    loginctl show-user blindsight-gw -p Linger  # expect: Linger=yes
+    sudo dnf install -y passt                   # required: the unit uses Network=pasta
+    podman --version                            # 4.4 or later
+    ```
+
+    If `podman --version` says "command not found", Podman is not installed yet:
+    install it from your RHEL repositories with `sudo dnf install -y podman`, then
+    check the version again.
+
+    On RHEL images in public clouds, `dnf install podman` installs Podman 5.x. A
+    Podman 4 system is one whose packages are version-locked. On such a system,
+    `dnf install -y passt` from an unlocked repository installs the newest `passt`;
+    if you keep packages pinned, install the `passt` build of your RHEL minor release
+    instead.
+
+    If firewalld is running (`systemctl is-active firewalld` prints `active`), open
+    the two ports:
+
+    ```bash
+    sudo firewall-cmd --permanent --add-port=3128/tcp --add-port=9090/tcp && sudo firewall-cmd --reload
+    ```
+
+    On cloud images firewalld is often not installed. Then this command fails with
+    "command not found", and your network firewall or security group does the job.
+  </Step>
+
+  <Step title="Install the files">
+    As an administrator, in the unpacked package folder. This creates the two folders
+    owned by `blindsight-gw`, installs the console's `gateway.env` (owner
+    `blindsight-gw`, mode 600), the unit file from the package as it is, and copies
+    the image archive into the user's home, where that user can read it:
+
+    ```bash
+    sudo -u blindsight-gw mkdir -p -m 700 /home/blindsight-gw/blindsight-gateway
+    sudo -u blindsight-gw mkdir -p /home/blindsight-gw/.config/containers/systemd
+    sudo install -o blindsight-gw -g blindsight-gw -m 600 /path/to/gateway.env /home/blindsight-gw/blindsight-gateway/gateway.env
+    sudo install -o blindsight-gw -g blindsight-gw -m 644 podman/blindsight-gateway.container /home/blindsight-gw/.config/containers/systemd/
+    sudo install -o blindsight-gw -g blindsight-gw -m 644 blindsight-gateway-1.0.0.tar.gz /home/blindsight-gw/
+    sudo ls -l /home/blindsight-gw/blindsight-gateway/gateway.env   # expect: -rw------- blindsight-gw blindsight-gw
+    ```
+
+    `/path/to/gateway.env` is the file the console's **Create gateway.env** step gave
+    you. If you downloaded it on your own computer, copy it to the gateway host first
+    (for example with `scp`) and keep it readable by you only (`chmod 600`). Use the
+    unit file from the package; do not retype it.
+
+    After the install, delete your own copies of `gateway.env`, on the host and on your
+    computer (for example `shred -u /path/to/gateway.env`). They hold the token; the
+    gateway needs only its own copy.
+
+    Without the console's file, copy the package's example instead and edit the
+    **copy**, never the verified original:
+
+    ```bash
+    sudo install -o blindsight-gw -g blindsight-gw -m 600 podman/gateway.env /home/blindsight-gw/blindsight-gateway/gateway.env
+    sudoedit /home/blindsight-gw/blindsight-gateway/gateway.env
+    ```
+
+    One `KEY=value` per line, no quotes. See
+    [Gateway settings](/endpoint/plan/gateway-settings).
+
+    To keep port 9090 off the laptop network, edit the unit and change
+    `PublishPort=9090:9090` to `PublishPort=<management address>:9090:9090`, for
+    example `PublishPort=10.99.0.5:9090:9090`.
+  </Step>
+
+  <Step title="Load the image and start the service">
+    Define a helper that runs a command as the service user, in the shell you use for
+    the rest of the install. The `cd /` matters: Podman stops when its working
+    directory is one the service user cannot read, such as your own home.
+
+    ```bash
+    U() { (cd / && sudo -u blindsight-gw env XDG_RUNTIME_DIR=/run/user/$(id -u blindsight-gw) HOME=/home/blindsight-gw "$@"); }
+    U podman load -i /home/blindsight-gw/blindsight-gateway-1.0.0.tar.gz
+    U systemctl --user daemon-reload
+    U systemctl --user start blindsight-gateway.service
+    ```
+
+    Expected: `podman load` prints `Loaded image: localhost/blindsight-gateway:1.0.0`
+    (and the same image again as `:dev`). The start command prints nothing.
+
+    The image must be loaded **as `blindsight-gw`**, as above. An image loaded by you or
+    by root sits in another image store, and the service then cannot find
+    `localhost/blindsight-gateway:1.0.0`. Check with `U podman images`.
+
+    You do not need `systemctl enable`: the unit is wanted by `default.target`, so
+    it starts at boot.
+  </Step>
+
+  <Step title="Check it">
+    ```bash
+    U systemctl --user status blindsight-gateway.service --no-pager   # Active: active (running)
+    U podman ps                                                       # STATUS: Up ... (healthy), after about 30 seconds
+    U podman healthcheck run blindsight-gateway ; echo $?             # 0 means healthy
+    U podman logs blindsight-gateway | head -3                        # a "started" line
+    ```
+
+    On Podman 4.4, `podman logs` answers "passthrough log driver". Read the log as an
+    administrator instead:
+
+    ```bash
+    sudo journalctl _SYSTEMD_USER_UNIT=blindsight-gateway.service -n 50 --no-pager
+    ```
+
+    The service user cannot read its own journal. The same command shows why a unit
+    failed to start.
+
+    Then do the checks in
+    [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
+  </Step>
+</Steps>
+
+## Stop, start and restart on Podman
+
+Always go through systemd, as the service user:
+
+```bash
+U systemctl --user stop blindsight-gateway.service
+U systemctl --user start blindsight-gateway.service
+U systemctl --user restart blindsight-gateway.service
+```
+
+Do not use `podman stop` to stop the gateway: `Restart=always` starts a new container
+within seconds, and the unit stays active.
+
+## What the unit sets
+
+A non-root user inside (10001), a read-only root file system, all capabilities
+dropped, `no-new-privileges`, a 256 MB memory limit, a 35 second stop grace (the
+gateway drains open tunnels for up to 25 seconds), `Restart=always` with 5 seconds
+between tries, and the image's own health check, every 30 seconds.
+
+## The laptop's address on Podman
+
+`GATEWAY_CLIENT_CIDRS`, the per-address limit and the log all use the address the
+gateway sees. The unit sets `Network=pasta`, which keeps each laptop's real address.
+
+- Podman 5 uses pasta by default.
+- Rootless Podman 4.x defaults to slirp4netns, which shows **every laptop as
+  `10.0.2.100`**. A narrow `GATEWAY_CLIENT_CIDRS` then refuses every laptop with
+  `403 client_not_allowed`. Keep the `Network=pasta` line.
+- If you cannot install `passt`, use one of these instead. Both keep the real address:
+  - `Network=slirp4netns:port_handler=slirp4netns`, keeping the two `PublishPort` lines;
+  - `Network=host`, deleting the two `PublishPort` lines.
+- Never use plain `Network=slirp4netns`, and never leave the `Network` line out on
+  Podman 4.
+
+## A CPU limit on Podman (optional)
+
+A memory limit works rootless on RHEL 9 as it is. A CPU limit fails to start a rootless
+container ("controller `cpu` is not available") until the cpu controller is
+delegated to users:
+
+```bash
+sudo install -m 644 podman/user-delegate-cpu.conf /etc/systemd/system/user@.service.d/delegate.conf
+sudo systemctl daemon-reload
+sudo systemctl restart user@$(id -u blindsight-gw).service
+```
+
+Create the folder `/etc/systemd/system/user@.service.d` first if it does not exist.
+Then add `PodmanArgs=--cpus=0.5` to the unit, run `U systemctl --user daemon-reload`
+and `U systemctl --user restart blindsight-gateway.service`.
+
+## Next
+
+[Check that it works](/endpoint/plan/gateway-operate#check-that-it-works), then
+[point devices at the gateway](/endpoint/plan/gateway-devices).
