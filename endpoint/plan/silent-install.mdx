@@ -266,6 +266,12 @@ the result you want.
 
 2. Deliver `Blindsight Mac.app` to `/Applications` with your MDM. Scope each image
    to Macs with the matching processor.
+
+   From desktop 3.0.0 you can deliver the signed `Blindsight-Mac-3.0.0-arm64.pkg`
+   or `-x86_64.pkg` instead. It installs the app and runs `install-guardian.sh`
+   for you, without a prompt (`installer -pkg <file> -target /`, as root). Desktop
+   2.1.5 has no package, only the disk image. See
+   [Roll out with your MDM](/endpoint/plan/mdm-rollout#macos).
 3. The Mac enrols when someone signs in inside the app. See
    [Install on macOS](/endpoint/install#install-on-macos).
 4. Each person approves the inspection certificate once with their password or
@@ -278,7 +284,8 @@ macOS install kit includes `40-managed-config.mobileconfig`, that is the profile
 Push it as a **device** profile: a user-level profile is not read for this. To send
 the Mac's calls through the [egress gateway](/endpoint/plan/gateway), add the key
 `GatewayURL` with the gateway address to the same profile. Then,
-as a root script step in your MDM after the app is delivered, run
+as a root script step in your MDM after the app is delivered (not needed with the
+package, which runs it), run
 `install-guardian.sh`, supplied by Blindsight. It copies the app to a
 root-only folder, checks its signature and starts the root guardian, which reads
 the profile and enrols. It exits `0` when installed, `1` when the check or the

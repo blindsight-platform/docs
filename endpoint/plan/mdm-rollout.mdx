@@ -1,0 +1,152 @@
+---
+title: "Roll out with your MDM"
+description: "Install, check and remove Blindsight with your own MDM or software delivery tool, using the Windows MSI and the macOS package. The short version, with the commands and what to check."
+---
+
+This page is the short path for a team that rolls out with its own MDM or
+software delivery tool (Jamf, Kandji, Workspace ONE, Configuration Manager, or
+any tool that runs a command as `SYSTEM` or root). It describes desktop
+**3.0.0**, the next release. Where desktop **2.1.5**, the current release,
+differs, it says so. For every property, exit code and detection rule, see
+[Packaging and silent install](/endpoint/plan/silent-install). For Intune, see
+[Connect Intune](/endpoint/connect-intune).
+
+## Before you start
+
+1. Mint an enrollment token under **Endpoint → Configurations → Install**. Use one
+   token per wave and cap its activations to the size of the wave. See
+   [Create the fleet enrollment token](/endpoint/fleet-rollout#1-create-the-fleet-enrollment-token).
+2. Download the installers from **Downloads** in the console and check their
+   SHA-256.
+3. Let devices reach `platform.blindsight.io` and `downloads.blindsight.io` on
+   TCP 443. If you run the [egress gateway](/endpoint/plan/gateway), devices reach
+   the gateway on TCP 3128 and only the gateway needs TCP 443 to those two hosts.
+   See [Network](/endpoint/plan/network).
+4. Target **devices**, not users.
+
+## Windows
+
+Package `Blindsight-3.0.0.msi` and the token file. Run this as `SYSTEM`:
+
+```text
+msiexec /i "Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="C:\ProgramData\Blindsight\enroll.token"
+```
+
+Write the token file to `C:\ProgramData\Blindsight\` first: the installer reads
+it, seals the token, and deletes it from there. Add `WORKSPACE_ID` to pin the
+machine to your workspace, and `GATEWAY` to use the egress gateway. The
+properties are listed in
+[MSI properties](/endpoint/plan/silent-install#msi-properties).
+
+The inspection certificate is trusted by the installer. Nobody is asked anything,
+and no reboot is needed.
+
+### Check that it worked
+
+| Check | Success |
+| ----- | ------- |
+| `msiexec` exit code | `0`, `1707` or `3010`. Retry on `1618` (another install is running). `1603` is a failure. |
+| `"%ProgramFiles%\Blindsight\BlindsightAgent.exe" install-status --wait 120` | `0`. `7001` means the token was refused, `7002` the workspace pin refused it, `7003` an upgrade could not apply the new token or workspace ID. |
+| Detection rule | File version of `C:\Program Files\Blindsight\BlindsightAgent.exe` greater than or equal to the packaged version. |
+| Console | The device appears in **Endpoint → Devices** about a minute later. |
+
+`msiexec` returns `0` before the agent has enrolled, so a refused token still
+reads `0`. Use `install-status`, or your own wrapper, as described in
+[Exit codes](/endpoint/plan/silent-install#exit-codes). On desktop 2.1.5, `install-status` does not exist: use the console kit's `install.bat`.
+
+### Upgrade
+
+Install a newer MSI over the old one with no properties. The device keeps its
+enrolment, and AI traffic is not inspected for about a minute while the agent
+restarts. A downgrade fails with `1603`. See
+[Upgrades](/endpoint/plan/silent-install#upgrades).
+
+### Uninstall
+
+Every MSI version has its own product code, so read the code from the machine
+and uninstall by it. Windows Installer registers the command as the product's
+`UninstallString`:
+
+```powershell
+$p = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+     Where-Object { $_.DisplayName -like 'Blindsight*' }
+$code = $p.PSChildName   # {GUID}, the product code
+Start-Process msiexec.exe -ArgumentList "/x $code /qn /norestart" -Wait -PassThru
+```
+
+Exit `0` is success, and `1605` means it was already gone. The uninstall needs no
+reboot. If your workspace's uninstall mode is **enforce**, a plain uninstall exits
+`1603` and needs an [uninstall code](/endpoint/uninstall#uninstall-codes), passed as
+`UNINSTALL_CODE=<code>`. Keep the code out of your tool's stored command line.
+What is removed, and what stays on purpose, is listed in
+[Uninstall](/endpoint/plan/silent-install#uninstall).
+
+## macOS
+
+Desktop 3.0.0 ships a signed and notarized package for each processor:
+`Blindsight-Mac-3.0.0-arm64.pkg` and `Blindsight-Mac-3.0.0-x86_64.pkg`. Desktop
+2.1.5 has the disk image only, so a Mac on 2.1.5 is installed from the app in the
+`.dmg`, and the person signs in. See [Install on macOS](/endpoint/install#install-on-macos).
+
+### 1. Push the device profile first
+
+Deliver a **device** configuration profile with a managed preferences payload for
+the domain `dev.blindsight`. A user profile is not read for this.
+
+| Key | Value |
+| --- | ----- |
+| `CloudBaseURL` | `https://platform.blindsight.io` |
+| `EnrollmentToken` | The fleet token |
+| `WorkspaceId` | Your workspace ID |
+| `GatewayURL` | Optional. The egress gateway address, `http://<gateway name>:3128` |
+
+The console's macOS install kit can include this profile as
+`40-managed-config.mobileconfig`. A profile that holds a token is a secret.
+
+### 2. Push the package
+
+Deliver the package for each processor as a root step, as your MDM does for any
+`.pkg`, or run it by hand:
+
+```bash
+sudo installer -pkg "Blindsight-Mac-3.0.0-arm64.pkg" -target /
+```
+
+The package puts `Blindsight Mac.app` in `/Applications` and installs the root
+guardian. It asks nothing. The guardian reads the profile and enrols the Mac, with
+nobody signed in. The package is safe to run again, and an upgrade keeps the
+enrolment. If the install fails, the installer exits non-zero, so your MDM can
+retry. The log is `/var/log/blindsight-pkg-install.log`.
+
+If you prefer to deliver the app yourself, run `install-guardian.sh` as a root
+step afterward, as described in
+[macOS](/endpoint/plan/silent-install#macos). The package runs that same script.
+
+### 3. The one step left for each person
+
+Each person approves the Blindsight inspection certificate once, with their
+password or Touch ID. **Protection starts after that approval, and not before.**
+No MDM can do it for them, because each Mac creates its own certificate, and macOS
+asks for approval of every trust change. Tell people to expect the prompt: see the
+[employee notice](/endpoint/employee-notice).
+
+### Check that it worked
+
+| Check | Success |
+| ----- | ------- |
+| Package install exit code | `0`. Anything else is a failure to retry. |
+| `launchctl print system/dev.blindsight.guardian` | Prints the job, so the guardian is installed and loaded. |
+| Console | The Mac appears in **Endpoint → Devices** once enrolled. It shows as protecting after the person approves the certificate. |
+
+### Uninstall
+
+As root, from your MDM:
+
+```bash
+sudo "/Applications/Blindsight Mac.app/Contents/Resources/uninstall" --unattended --for-user <account name>
+```
+
+Exit `0` is removed, `2` an uninstall code was needed and missing or wrong, `3` the
+check could not finish. Pass a code with `--code-file` or `--code-stdin`, never on
+the command line. Your device profile stays, because your MDM owns it: remove it
+with your MDM. See [Uninstall from an MDM](/endpoint/plan/silent-install#uninstall-from-an-mdm).
