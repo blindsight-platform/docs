@@ -16,7 +16,7 @@ changed.
 
 ## What it changes
 
-Turning it on moves these settings together, in one audited change. Only the
+Turning it on moves these four settings together, in one audited change. Only the
 settings that are not already at the value below move.
 
 | Setting | Becomes |
@@ -25,10 +25,20 @@ settings that are not already at the value below move.
 | **Prompt injection detection** | Off |
 | **Personal data protection** | Off |
 | **Unapproved AI** | **Record only** |
-| **Block impersonating sites** | Off |
 
-The certificate, the local proxy and the network adapter stay installed. Only the
-host names of AI services are recorded. A file's name is never kept, and the
+Lookalike sites are not one of these settings. While Discovery only is on, devices
+that can judge them record them and show no page and block nothing, whatever
+**Block impersonating sites** says. If the workspace set lookalike sites to Off,
+they stay off. If an administrator chooses Warn or Block while Discovery only is on,
+that choice applies. Turning Discovery only off brings back the earlier setting.
+Recording is described under
+[Lookalike sites in Discovery only](#lookalike-sites-in-discovery-only).
+
+The certificate, the local proxy and the network adapter stay installed. Only host
+names are recorded: AI services and, while **Look at the whole estate** is on, other
+host names a device cannot place (see
+[Data flow](/endpoint/plan/data-flow#other-host-names)). A lookalike site is
+recorded by the brand it imitates, never by name. A file's name is never kept, and the
 attachment's type and size are. See [Protections](/endpoint/protections) for what
 each setting does on its own.
 
@@ -51,11 +61,24 @@ record never holds the text.
   outcome in the traffic flow, **Kept on the laptop**, which is not a gap in
   inspection.
 
+## Lookalike sites in Discovery only
+
+While Discovery only is on, a device that can judge lookalike sites records one when
+a person reaches it and does nothing else: no page is shown and nothing is blocked.
+The workspace sees how many were recorded **per brand they imitate**. The site's name
+is withheld, so there is no site to block or allow, and no name is stored. A device
+that cannot record lookalikes yet is counted ("N devices cannot record lookalikes
+yet. Update them."), never read as "none found".
+
+If the workspace set lookalike sites to Off, they stay off. If an administrator
+chooses Warn or Block while Discovery only is on, that choice applies. Turning
+Discovery only off puts the earlier setting back. See
+[Impersonating AI sites and lookalikes](/endpoint/shadow-ai/impersonating-sites).
+
 ## Turn it on
 
 You need the Endpoint licence, Shadow AI in your plan, and the
-`endpoint.protections.configure` permission. If turning it on would also move
-**Block impersonating sites**, you need `runtime_security.firewall.configure` too.
+`endpoint.protections.configure` permission.
 
 There are two places:
 
@@ -67,8 +90,8 @@ There are two places:
   in, Setup asks before it switches them, and says how many.
 
 The dialog lists, one per line, what stops: prompts no longer masked, prompts no
-longer checked for injection, Unapproved AI no longer protected or blocked, and
-lookalike sites no longer blocked. Devices pick it up at their next check-in.
+longer checked for injection, Unapproved AI no longer protected or blocked. It also says that lookalike sites
+will be recorded, not warned. Devices pick it up at their next check-in.
 
 ## On, and in force
 
@@ -78,12 +101,15 @@ not in force* and lists each cause with a link to where it is set:
 
 - Shadow AI is off, or not in your plan.
 - Prompt injection detection or personal data protection is on again.
-- **Unapproved AI** is not **Record only**, or **Block impersonating sites** is on.
+- **Unapproved AI** is not **Record only**.
 - An AI service is set to inspect, or a named policy reads or blocks, or a service
   is blocked.
 - An app rule refuses an application, or refuses applications that cannot be
   named.
 - Someone changed one of the moved settings by hand after you turned it on.
+
+An administrator choosing Warn or Block for lookalike sites while Discovery only is on
+does not stop Discovery only being in force. That choice applies on devices.
 
 Setup says **Watching only** only when Discovery only is on and in force.
 
@@ -97,6 +123,8 @@ These are left as they are, and the dialog says which:
 - Prompt injection detection, which stays off while cloud inspection is off.
 - A setting whose restoring would leave no protection on at all, because at least
   one protection has to stay on.
+- **Unapproved AI** set to **Protect**, when neither prompt injection detection nor
+  personal data protection is on, because **Protect** needs one of them.
 
 ## What is recorded
 
@@ -104,7 +132,19 @@ These are left as they are, and the dialog says which:
   [audit trail](/compliance/audit-trail), with each setting's value before and after.
 - Moving prompt injection detection to off, and back, has its own record.
 - Each setting turned down raises one **policy weakened** alert, so one switch can
-  raise several.
+  raise several (up to four).
+
+## Some device groups protected, others recording
+
+Under the **Discovery only** card, three switches let one workspace mix the two:
+**Record per device**, **Simulate blocks on passive devices** and **Let chosen
+policies enforce**. With **Let chosen policies enforce** (it needs **Record per
+device**), a policy marked **Enforce** makes the devices it reaches mask and block
+while every other device keeps recording. **Simulate blocks on passive devices**
+records a block as a would-be block and applies none. You need the
+`runtime_security.firewall.configure` and `endpoint.protections.configure`
+permissions. The card says how many devices enforce instead of recording, and
+through which policy.
 
 ## Related
 
