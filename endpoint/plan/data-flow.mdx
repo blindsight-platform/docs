@@ -5,7 +5,7 @@ description: "Exactly what the endpoint agent sends off the device and what stay
 
 This page is for a data protection team writing a data protection impact
 assessment (DPIA). It lists what leaves a device, where it goes and for how long it
-is kept. It describes desktop **3.0.0**, the next release, and the Blindsight cloud. For the network
+is kept. It describes desktop **3.0.0** and the Blindsight cloud. For the network
 side of the same flows, see [Network and firewall](/endpoint/plan/network). For a
 picture, see [Deployment diagrams](/endpoint/plan/architecture).
 
@@ -50,14 +50,16 @@ belong to a known AI service. Every other name is dropped in memory.
 blocking off. Devices record which AI services people use, and nothing is changed or
 blocked.
 
-Discovery only applies to the whole workspace. Choosing watch only for some device
-groups and protection for others in the same workspace is available from the next
-platform release.
+Choosing protection for some device groups while others stay in Discovery only is
+available with **Let chosen policies enforce** under the Discovery only card (it
+needs **Record per device**). See [Discovery only](/endpoint/discovery-only).
 
 **With personal data recording (desktop 3.0.0).** On top of watch only, a
 device can look for the personal data types your workspace chose, on the device, and
 report the category and a count. Text and values never leave the device. Recording
-applies in a workspace where no AI service is blocked.
+is held on a device while anything still reads or refuses for it: a service or policy
+that reads prompts, a blocked AI service, or an app rule that refuses an application.
+The Discovery only card says how many devices record and how many are held.
 
 | Leaves the device, per prompt or file | Never leaves the device |
 | ------------------------------------- | ----------------------- |
@@ -66,6 +68,7 @@ applies in a workspace where no AI service is blocked.
 | The **categories** of personal data found and a **count** for each, for example two email addresses and one IBAN | The values that were found |
 | The length of the text | The file's name |
 | For a file: its kind, extension, media type and size | |
+| For a lookalike site: the brand it imitates, the kind of match and a count, never the site's name | The site's name (with the name withheld) |
 
 The platform enforces this too: if a device in this mode sends any text, the
 platform drops it before anything is stored or scored.
@@ -77,17 +80,21 @@ versions, identifiers and program names, and the install folder of a machine-wid
 of a per-person one. It is off unless switched on. A workspace created since 10
 November 2026 starts with it on. Check it before the first device enrols.
 
-**Lookalike sites.** In a watch only workspace, a person who opens a site that
-imitates an AI service sees a page: a block page if the workspace blocks lookalike
-sites, which a new workspace does, or a warning page. If the pilot must not be
-visible to people, set that action to off before the first device enrols.
-See [Impersonating AI sites and lookalikes](/endpoint/shadow-ai/impersonating-sites).
+**Lookalike sites.** While Discovery only is on, a device that can judge lookalikes
+records a site that imitates an AI service and shows the person no page and blocks
+nothing. The device reports the **brand it imitates** and the kind of match. With the
+site name withheld, it never sends the site's name, only a count per brand. Devices
+that cannot do this yet are counted in the console and update with the desktop app. A
+workspace that chose Warn or Block while Discovery only is on, or that has Discovery
+only off, behaves as set. See
+[Impersonating AI sites and lookalikes](/endpoint/shadow-ai/impersonating-sites).
 
 ## Protect mode
 
-Choosing protection for some device groups while others stay in watch only, in the
-same workspace, is available from the next platform release. Until then, protect
-mode applies to the whole workspace.
+Choosing protection for some device groups while others stay in Discovery only is
+available with **Let chosen policies enforce** under the Discovery only card (it
+needs **Record per device**). Without it, protect mode applies to the whole
+workspace.
 
 On devices in protect mode, the agent reads AI traffic on the device and acts on it
 before it leaves: personal data is masked, or replaced with realistic stand-ins, and

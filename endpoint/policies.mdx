@@ -102,6 +102,10 @@ attributed to (see [Apps](/runtime-security/apps)).
   reaches get *Stop*. The Fail mode row names any assigned policy that
   overrides it and links straight to it, so the screen cannot show one
   answer while a device enforces another.
+
+  If neither the workspace nor a policy states a fail mode, a device on desktop
+  3.0.0 sends anyway: it lets the request go on and records it as not inspected.
+  State **Stop** in the policy to refuse instead.
 </Note>
 
 ### Topic rules in a policy
@@ -198,8 +202,8 @@ Microsoft 365 Copilot when it is not connected, is not counted.
 ### Settings that need a newer desktop app
 
 A setting that only newer desktop apps read is marked in the console with the oldest
-version that acts on it. Desktop 2.1.5, the current release, does not read these
-settings; desktop 3.0.0, the next release, does. A device on 2.1.5 keeps the setting in its policy and ignores it, so the console says so beside
+version that acts on it. Desktop 2.1.5, the previous version, does not read these
+settings; desktop 3.0.0 does. A device on 2.1.5 keeps the setting in its policy and ignores it, so the console says so beside
 the setting instead of promising that devices pick the change up.
 
 | Setting | Needs desktop |

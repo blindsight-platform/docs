@@ -27,8 +27,8 @@
   <text x="56" y="248" font-size="12" fill="#3f3f46">Calls to Blindsight go to the</text>
   <text x="56" y="266" font-size="12" fill="#3f3f46">gateway, set by:</text>
   <text x="56" y="286" font-size="12" fill="#3f3f46">GatewayURL (Windows, macOS,</text>
-  <text x="56" y="304" font-size="12" fill="#3f3f46">2.2.2 and later), or a PAC rule</text>
-  <text x="56" y="322" font-size="12" fill="#3f3f46">(Windows 2.2.0, macOS 2.2.2)</text>
+  <text x="56" y="304" font-size="12" fill="#3f3f46">3.0.0 and later), or a PAC rule</text>
+  <text x="56" y="322" font-size="12" fill="#3f3f46">(both need 3.0.0 and later)</text>
   <text x="56" y="346" font-size="11" fill="#52525b">127.0.0.1: 8787, 47324 to 47327</text>
 
   <rect x="40" y="476" width="250" height="56" rx="8" fill="#fff" stroke="#111"/>
