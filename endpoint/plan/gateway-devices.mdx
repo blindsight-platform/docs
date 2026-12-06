@@ -65,8 +65,8 @@ does not read. To check a device:
 reg query "HKLM\SOFTWARE\Blindsight" /v GatewayURL /reg:64
 ```
 
-An uninstall can remove the value. Set it again from your management tool when you
-reinstall.
+An uninstall removes `GatewayURL`. Your Group Policy or MDM writes it again, or set it
+again when you reinstall.
 
 ### macOS
 
