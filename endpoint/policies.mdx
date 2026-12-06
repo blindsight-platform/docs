@@ -102,6 +102,10 @@ attributed to (see [Apps](/runtime-security/apps)).
   reaches get *Stop*. The Fail mode row names any assigned policy that
   overrides it and links straight to it, so the screen cannot show one
   answer while a device enforces another.
+
+  If neither the workspace nor a policy states a fail mode, a device on desktop
+  3.0.0 sends anyway: it lets the request go on and records it as not inspected.
+  State **Stop** in the policy to refuse instead.
 </Note>
 
 ### Topic rules in a policy
