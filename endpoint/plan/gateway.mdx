@@ -29,7 +29,7 @@ The egress gateway pages:
 
 ## How it works
 
-<Frame caption="One exit point. Laptops reach Blindsight only through the gateway. Inspected AI traffic keeps its usual route.">
+<Frame caption="One exit point. Everything a laptop sends to Blindsight, including text sent to the cloud scanner, goes through the gateway. The AI services are reached by their usual route.">
   <img src="/images/deployment/gateway-option.svg" alt="Three tiers. Laptops send the agent's calls to Blindsight to the gateway on TCP 3128. The gateway forwards them, directly or through your proxy, to platform.blindsight.io and downloads.blindsight.io on TCP 443, and sends its own heartbeat. Inspected AI traffic goes to AI services by its usual route. The firewall blocks direct TCP 443 from laptops to the Blindsight hosts." />
 </Frame>
 
@@ -43,8 +43,10 @@ The egress gateway pages:
 4. Once a minute the gateway sends its own heartbeat to `platform.blindsight.io`, so
    the console can show whether it is working.
 
-Inspected AI traffic does **not** use the gateway. It keeps the route it had before
-the agent was installed.
+Everything the agent sends to Blindsight goes through the gateway: enrolment, policy,
+heartbeats, events, updates and, in protect mode, the text sent to the cloud scanner.
+The conversation with the AI service itself does **not** use the gateway. The agent
+inspects it on the laptop, and it keeps the route it had before the agent was installed.
 
 ## What it does and does not do
 

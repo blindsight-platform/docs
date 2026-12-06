@@ -17,7 +17,9 @@ There are two ways:
 | Two gateways | One address: put two gateways behind your internal TCP load balancer and use its name | List both in the PAC; the agent tries them in order |
 | Who can change it | Only an administrator, through the machine setting | Whoever controls the PAC file |
 
-Inspected AI traffic uses neither. It keeps the route it had before.
+Both carry everything the agent sends to Blindsight, including the text sent to the
+cloud scanner in protect mode. The conversation with the AI service itself uses
+neither: it is inspected on the laptop and keeps the route it had before.
 
 ## The GatewayURL setting
 
