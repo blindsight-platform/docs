@@ -142,7 +142,8 @@ Do not exclude the certificate store from monitoring. Expect a
 
 ### Ports
 
-Loopback only: `8787` and `47324` to `47327`. See
+Loopback only: `8787` and `47325` to `47327`. `47324` listens on all interfaces and
+closes, unread, any connection that is not from the device itself. See
 [Ports the agent opens](/endpoint/plan/network#ports-the-agent-opens-on-the-device).
 These need no AV exclusion.
 
