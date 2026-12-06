@@ -15,6 +15,7 @@ MDM-driven rollout across a whole company, see
 | ----------- | --------------------------- | ------------------------------------------------------------ |
 | **Windows** | `Blindsight-<version>.msi`, x64. It also installs on Windows 11 on ARM64, which runs x64 programs. | The **Downloads** page in the console, or your MDM.     |
 | **macOS**   | `Blindsight Mac.app` in a `.dmg`, one per processor | The **Downloads** page in the console, or your MDM. |
+| **macOS**, for an MDM | A signed `.pkg`, one per processor. It installs the app and starts the root guardian by itself. | The **Downloads** page in the console. See [Packaging and silent install](/endpoint/plan/silent-install#macos). |
 
 Both platforms are published on the console's Downloads page, with the
 current version, the release channel and a SHA-256 checksum for each
@@ -28,8 +29,8 @@ The two platforms enrol differently:
 | macOS    | The disk image carries no token. The device enrols when the person **signs in** inside the app, and that same sign-in binds their identity. |
 
 <Note>
-  The standalone per-user Windows `.exe` (Inno Setup) has been
-  **withdrawn**. It installed into the user profile, which left the
+  The standalone per-user Windows `.exe` (Inno Setup) is **not for new
+  installs**, although Downloads may still list it under other packages. It installed into the user profile, which left the
   device token and the local policy owned by the person the agent is
   meant to protect, and it is a separate product identity that
   `msiexec` cannot upgrade in place. Existing `.exe` installs keep
@@ -74,14 +75,10 @@ The two platforms enrol differently:
     opens the dashboard once when it finishes.
   </Step>
 
-  <Step title="Approve protection">
-    On first run the agent asks to install its local inspection
-    certificate and turn on the secure proxy. Until this is approved,
-    nothing is inspected.
-  </Step>
-
   <Step title="Sign in">
-    Sign in with your work account. The device binds to your directory
+    There is nothing to approve on Windows: the service trusts its
+    inspection certificate for the whole machine at install. Sign in
+    with your work account. The device binds to your directory
     identity, and traffic from then on is attributed to you rather
     than to a bare hostname. See
     [Identity binding](/endpoint/identity).
@@ -90,8 +87,10 @@ The two platforms enrol differently:
 
 ## Install on Windows (silent / fleet)
 
-The MSI takes exactly two properties. Both are optional on the command
-line and both are per-machine, x64 only.
+The MSI takes the properties listed in
+[Packaging and silent install](/endpoint/plan/silent-install#msi-properties).
+The two you need for a first install are `CLOUD_BASE` and an enrollment token
+(`ENROLL_TOKEN` or `ENROLL_TOKEN_FILE`). Every property is per-machine, x64 only.
 
 ```text
 msiexec /i Blindsight-<version>.msi CLOUD_BASE="https://api.blindsight.example.com" ENROLL_TOKEN="antde_xxxxxxxxxxxxxxxxxxxx" /qn /norestart
@@ -188,10 +187,11 @@ one screen.
 
 **Endpoint → Configurations → Install** also offers a macOS install kit: a
 `.zip` holding a README with the download links for both disk images on
-your release channel, their SHA-256 checksums and sizes, and the install
-and uninstall steps above. The kit and the disk images carry **no
-enrollment token and no secret**, so they can be handed to employees
-directly or published on an internal software portal.
+your release channel, their SHA-256 checksums and sizes, the install
+and uninstall steps above, and a `40-managed-config.mobileconfig` profile
+that carries a live enrollment token. Treat the kit as a secret and keep it
+in your device management tool. The disk images themselves carry no token
+and can be shared.
 
 ### Macs on a dedicated or self-hosted platform
 
@@ -205,7 +205,8 @@ first opened:
 | `CloudBaseURL` | Your platform's API host               |
 | `SSOLoginBase` | `<CloudBaseURL>/api/auth/sso`          |
 
-A per-user profile is read before the device-wide one. Enrolment happens
+A device-wide profile always wins. A per-user profile is read only for a key
+the device-wide one does not carry. Push the profile to the **device**. Enrolment happens
 through the person's sign-in. From desktop 3.0.0, a Mac can also enrol without a
 sign-in from a device-level profile that carries an enrollment token and the
 workspace ID. See [Packaging and silent install](/endpoint/plan/silent-install#macos).
@@ -289,8 +290,9 @@ later.
 
 ## Upgrades
 
-The agent checks a release manifest 60 seconds after start and then
-every 6 hours, verifies the download's SHA-256 and size before
+The agent checks a release manifest a few minutes after it starts (60
+seconds plus a random delay of up to 5 minutes) and then about every 6
+hours, verifies the download's SHA-256 and size before
 installing it, and preserves device state across the upgrade:
 enrollment, the CA, the pseudonymization vault, and the local event
 spool all survive. Sign-in and settings survive too.
@@ -301,7 +303,7 @@ spool all survive. Sign-in and settings survive too.
 | `stable`  | Promoted production builds.                                            |
 | `staging` | Internal and pre-release builds. `beta` is an alias for this.           |
 
-Agent 1.6.6 is the current `stable` release. See [Release notes](/release-notes).
+Desktop 3.0.0 is the current `stable` release. See [Release notes](/release-notes).
 
 <Warning>
   On a managed fleet, set `auto_update = false` (under `[update]` in
