@@ -47,6 +47,10 @@ The setting is the string value `GatewayURL` under `HKLM\SOFTWARE\Blindsight`, i
 msiexec /i Blindsight-<version>.msi /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token" GATEWAY="http://gw.example.internal:3128"
 ```
 
+The installer deletes the token file only when it sits under
+`C:\ProgramData\Blindsight\`. Delete any other copy, such as the one in your
+package folder, after the install.
+
 The installer writes `GatewayURL` and keeps it across updates. Use this in any
 deployment tool that runs an MSI command line. See
 [Silent install](/endpoint/plan/silent-install) for the other properties.

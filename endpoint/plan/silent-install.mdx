@@ -70,8 +70,9 @@ that runs `msiexec` directly, give the full path of the token file instead.
   your install script once `msiexec` has run, as the wrapper below does.
 </Warning>
 
-The install takes about a minute, and the device is protected about a minute after
-`msiexec` returns. It then appears in **Endpoint → Devices**.
+The install takes about a minute, and the device is protected within two minutes
+after `msiexec` returns (it can read **Bypassed** for the first minute, which is
+normal). It then appears in **Endpoint → Devices**.
 
 ### Exit codes
 
@@ -227,8 +228,9 @@ delivery tool's command line, where it is stored and logged.
 3. The machine's `Blindsight Root CA`, from the machine trust store, and its files.
 4. The scheduled tasks and the `\Blindsight\` task folder, and the `Run` value.
 5. The Wintun device and driver package, when no other program uses them.
-6. `C:\ProgramData\Blindsight`, including the enrollment and the pseudonymisation
-   vault. This loss is permanent: see [What you lose](/endpoint/uninstall#what-you-lose).
+6. The contents of `C:\ProgramData\Blindsight`, including the enrollment and the
+   pseudonymisation vault. An empty `C:\ProgramData\Blindsight` folder can remain
+   and holds nothing. This loss is permanent: see [What you lose](/endpoint/uninstall#what-you-lose).
 7. `.blindsight` in every user profile, and in the `LocalSystem` profile.
 8. The registry values Blindsight wrote in `HKLM\SOFTWARE\Blindsight`:
    `CloudBaseURL`, `SSOLoginBase`, `GatewayURL`, a token left readable by an old version, the
