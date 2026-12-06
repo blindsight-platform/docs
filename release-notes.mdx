@@ -7,6 +7,41 @@ Each entry below is one release, newest first. Agent releases are named
 **Endpoint** with their version. Console and platform releases are named
 **Platform** with their date.
 
+{/* Promote day: set the exact date in description when 3.0.0 is promoted to stable. */}
+<Update label="Endpoint 3.0.0" description="December 2026">
+  Endpoint 3.0.0 for Windows and Mac is the next release after 2.1.5. It is on the
+  `stable` channel, so devices on 2.1.5 update automatically. The settings marked
+  "3.0.0" in the console and these docs now take effect on updated devices.
+
+  - **Never in the way.** If anything on the device stops working, the agent steps
+    aside and the person keeps working, on Windows and Mac. The console reports the
+    device as not protected instead of hiding it.
+  - **Egress gateway.** Devices can send their AI traffic through your Blindsight
+    gateway, with the `GatewayURL` setting or a PAC rule. On macOS the agent also
+    follows the Mac's system proxy. See [Gateway devices](/endpoint/plan/gateway-devices).
+  - **Employee notice.** People see your notice in a dialog before protection
+    starts. See [Employee notice](/endpoint/employee-notice).
+  - **Impersonating sites.** A site that copies an AI service can be set to **Warn**
+    as well as **Block**, and the page says where the real service is. See
+    [Impersonating sites](/endpoint/shadow-ai/impersonating-sites).
+  - **Block page.** Your own message and contact appear on the block page, and a
+    person is told when details were removed from what they sent. See
+    [Policies](/endpoint/policies).
+  - **Personal data recording.** With recording on, the device redacts personal data
+    before anything is stored. See [Protections](/endpoint/protections).
+  - **Discovery only.** Discovery only can also look for AI services by the names
+    any program looks up. See [Discovery only](/endpoint/discovery-only).
+  - **Install updates.** The policy setting **Install updates** controls whether
+    devices update themselves.
+  - **Mac enrolment without a sign-in.** A Mac can enrol from a device configuration
+    profile, for deployment with your own device management. See
+    [Silent install](/endpoint/plan/silent-install).
+  - **Silent install answer.** After `msiexec`, the agent reports whether the
+    install worked, so your deployment tool gets a clear result.
+  - **Uninstall.** An uninstall puts back the proxy setting the machine had before,
+    and the agent sends a removal receipt. See [Uninstalling the agent](/endpoint/uninstall).
+</Update>
+
 <Update label="Platform 2026-12-04" description="Console and platform, 4 December 2026">
   Every AI service now carries one risk level, and the exports and the SIEM feed read it.
   If you process the Shadow AI export, the exposure export or the SIEM alerts, read the
@@ -87,7 +122,7 @@ Each entry below is one release, newest first. Agent releases are named
     only (passive)** in Setup, and turn it off to put back what it changed. See
     [Discovery only](/endpoint/discovery-only).
   - **Personal data found on the laptop.** With Discovery only on, devices on desktop
-    3.0.0, the next release, look for the personal data types you chose and report the category
+    3.0.0 look for the personal data types you chose and report the category
     and a count. Nothing is changed and no text is sent. See
     [Personal data found on the laptop](/endpoint/discovery-only#personal-data-found-on-the-laptop).
   - **Impersonating sites and lookalikes.** The notice that blocking is off now comes

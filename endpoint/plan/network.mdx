@@ -5,7 +5,7 @@ description: "Every host, port and protocol the endpoint agent and the console u
 
 This page lists every network flow of a deployment on the Blindsight cloud, so your
 network team can write firewall and proxy rules before the first device is
-installed. It describes desktop **3.0.0**, the next release. For where each flow sits, see the
+installed. It describes desktop **3.0.0**. For where each flow sits, see the
 [deployment diagrams](/endpoint/plan/architecture).
 
 ## Outbound flows
@@ -162,7 +162,7 @@ WPAD. With a TLS-inspecting proxy, it accepts a root your administrator trusts o
 Mac. The [egress gateway](/endpoint/plan/gateway) works through the `GatewayURL`
 setting or a PAC rule.
 
-**Desktop 2.1.5, the current release.** On Windows the agent's calls follow the
+**Desktop 2.1.5, the previous version.** On Windows the agent's calls follow the
 machine's proxy, except pausing protection and the diagnostics connectivity check,
 which go direct. On macOS they go direct, so each Mac needs a direct path on TCP 443
 to the two Blindsight hosts.

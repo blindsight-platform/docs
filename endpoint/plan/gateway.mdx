@@ -108,7 +108,7 @@ The console does not need the gateway.
 | Podman extras | The `passt` package, because the unit uses `Network=pasta`. Without it the service fails with exit status 127. A dedicated service user with lingering enabled, so the gateway starts at boot without a login. |
 | Runs as | A non-root user (10001), or any user ID in group 0 as OpenShift assigns it. Read-only file system, all capabilities dropped. |
 | Clock and DNS | A correct clock (TLS to Blindsight fails on a wrong one), and DNS that resolves the two Blindsight names to their public addresses, unless an outbound proxy resolves them |
-| Agents | Desktop 3.0.0, the next release. Desktop 2.1.5 does not use the gateway. |
+| Agents | Desktop 3.0.0. Desktop 2.1.5 does not use the gateway. |
 
 One gateway is enough for a pilot. For production, run two on two hosts so that one
 failure leaves a working path. The gateway keeps no state, so two copies need no
