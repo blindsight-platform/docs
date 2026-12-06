@@ -10,36 +10,55 @@ Each entry below is one release, newest first. Agent releases are named
 {/* Promote day: set the exact date in description when 3.0.0 is promoted to stable. */}
 <Update label="Endpoint 3.0.0" description="December 2026">
   Endpoint 3.0.0 for Windows and Mac is the next release after 2.1.5. It is on the
-  `stable` channel, so devices on 2.1.5 update automatically. The settings marked
-  "3.0.0" in the console and these docs now take effect on updated devices.
+  `stable` channel, so devices on 2.1.5 update automatically unless **Install
+  updates** is set to **Not automatically**. The settings marked "3.0.0" in the
+  console and these docs now take effect on updated devices.
 
-  - **Never in the way.** If anything on the device stops working, the agent steps
-    aside and the person keeps working, on Windows and Mac. The console reports the
+  - **Never in the way.** If the scanner cannot be reached or something on the
+    device stops working, the agent steps aside and the person keeps working, on
+    Windows and Mac, unless your policy says **Stop**. The console reports the
     device as not protected instead of hiding it.
-  - **Egress gateway.** Devices can send their AI traffic through your Blindsight
-    gateway, with the `GatewayURL` setting or a PAC rule. On macOS the agent also
-    follows the Mac's system proxy. See [Gateway devices](/endpoint/plan/gateway-devices).
-  - **Employee notice.** People see your notice in a dialog before protection
-    starts. See [Employee notice](/endpoint/employee-notice).
+  - **Egress gateway.** Devices can send everything they send to Blindsight
+    (enrolment, policy, heartbeats, events, updates and, in protect mode, the text
+    sent to the cloud scanner) through a gateway you run, with the `GatewayURL`
+    setting or a PAC rule. The AI services themselves are still reached by their
+    usual route. On macOS the agent also follows the Mac's system proxy. See
+    [Gateway devices](/endpoint/plan/gateway-devices).
+  - **Employee notice.** People can read your notice in a dialog from the app, under
+    **What can my organisation see?**. See [Employee
+    notice](/endpoint/employee-notice).
   - **Impersonating sites.** A site that copies an AI service can be set to **Warn**
     as well as **Block**, and the page says where the real service is. See
     [Impersonating sites](/endpoint/shadow-ai/impersonating-sites).
-  - **Block page.** Your own message and contact appear on the block page, and a
-    person is told when details were removed from what they sent. See
-    [Policies](/endpoint/policies).
-  - **Personal data recording.** With recording on, the device redacts personal data
-    before anything is stored. See [Protections](/endpoint/protections).
+  - **Lookalike sites in Discovery only.** Lookalike sites are recorded, counted per
+    imitated brand with the site name withheld, and the Lookalikes page says how
+    many devices cannot record them yet. Nothing is shown to the person or blocked.
+    See [Impersonating AI sites and
+    lookalikes](/endpoint/shadow-ai/impersonating-sites).
+  - **Block page.** Your own message and contact appear on the block page and, if
+    you turn it on, a person is told when details were removed from what they sent.
+    See [Policies](/endpoint/policies).
+  - **Personal data recording.** With Discovery only on, a device can look for the
+    personal data types you chose, on the laptop, and report only the category and a
+    count. Nothing is changed or blocked, and no value or text is sent. See
+    [Protections](/endpoint/protections).
+  - **Uploads.** Files uploaded to ChatGPT, Gemini, Perplexity and Copilot are
+    inspected under each service's rule.
+  - **Steadier protection state.** A short drop of the whole-device path, for
+    example after a sleep or an upgrade, no longer leaves a Windows device reading
+    **Partly protected**.
   - **Discovery only.** Discovery only can also look for AI services by the names
     any program looks up. See [Discovery only](/endpoint/discovery-only).
   - **Install updates.** The policy setting **Install updates** controls whether
     devices update themselves.
   - **Mac enrolment without a sign-in.** A Mac can enrol from a device configuration
-    profile, for deployment with your own device management. See
-    [Silent install](/endpoint/plan/silent-install).
+    profile, for deployment with your own device management. See [Silent
+    install](/endpoint/plan/silent-install).
   - **Silent install answer.** After `msiexec`, the agent reports whether the
     install worked, so your deployment tool gets a clear result.
   - **Uninstall.** An uninstall puts back the proxy setting the machine had before,
-    and the agent sends a removal receipt. See [Uninstalling the agent](/endpoint/uninstall).
+    and the agent sends a removal receipt. See [Uninstalling the
+    agent](/endpoint/uninstall).
 </Update>
 
 <Update label="Platform 2026-12-04" description="Console and platform, 4 December 2026">
