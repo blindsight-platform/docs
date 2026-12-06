@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 740" width="1000" height="740" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
   <title id="t">Inspector option: your devices, your network with your Inspector, the Blindsight cloud</title>
-  <desc id="d">The Inspector runs in your network. It downloads your signed policy from platform.blindsight.io and sends a heartbeat, never text. Devices would send text to the Inspector and file a signed, text-free receipt with the platform. No desktop version, including 2.2.1, sends text to an Inspector, so those two flows are drawn dashed.</desc>
+  <desc id="d">The Inspector runs in your network. It downloads your signed policy from platform.blindsight.io and sends a heartbeat, never text. Devices would send text to the Inspector and file a signed, text-free receipt with the platform. No desktop version sends text to an Inspector, so those two flows are drawn dashed.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="#111"/>
@@ -86,7 +86,7 @@
   <circle cx="400" cy="324" r="11" fill="#111"/>
   <text x="400" y="328.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">2</text>
 
-  <!-- Flow 3: agent to Inspector, not available in 2.2.1 -->
+  <!-- Flow 3: agent to Inspector, not available yet -->
   <line x1="290" y1="390" x2="340" y2="390" stroke="#71717a" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#g)"/>
   <circle cx="314" cy="374" r="10" fill="#fff" stroke="#71717a" stroke-width="1.5"/>
   <text x="314" y="378" font-size="11" font-weight="700" fill="#3f3f46" text-anchor="middle">3</text>
@@ -96,7 +96,7 @@
   <circle cx="494" cy="352" r="10" fill="#111"/>
   <text x="494" y="356" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text>
 
-  <!-- Flow 5: receipts from the device to the platform, not available in 2.2.1 -->
+  <!-- Flow 5: receipts from the device to the platform, not available yet -->
   <path d="M290,410 H322 V490 H645 V396 H664" fill="none" stroke="#71717a" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#g)"/>
   <circle cx="420" cy="490" r="10" fill="#fff" stroke="#71717a" stroke-width="1.5"/>
   <text x="420" y="494" font-size="11" font-weight="700" fill="#3f3f46" text-anchor="middle">5</text>
