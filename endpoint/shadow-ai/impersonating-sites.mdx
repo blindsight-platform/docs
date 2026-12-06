@@ -17,7 +17,7 @@ happens when one matches, what is blocked, and what you can change.
 
 ## What Blindsight does with a lookalike
 
-A host that matches is listed on **Endpoint → Shadow AI** as **Impersonates**
+A host that matches is listed on the **Lookalikes** page as **Impersonates**
 *service*, for example *Impersonates ChatGPT: the real service is chatgpt.com*.
 From then on:
 
@@ -50,6 +50,14 @@ Expand the row to see which check matched.
 
 Only the host name is read. Blindsight does not publish its list of service names
 or its matching rules.
+
+## In Discovery only
+
+With [Discovery only](/endpoint/discovery-only) on, lookalike sites are recorded, not
+warned or blocked. A device reports the brand a site imitates and the kind of match,
+without the site's name, and the Lookalikes list shows a row such as **Imitates
+ChatGPT** marked **Recorded**, with the note "name withheld in record mode". Devices
+that cannot record yet are counted above the list.
 
 ## Which lookalikes are blocked
 
