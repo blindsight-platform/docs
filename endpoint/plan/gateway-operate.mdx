@@ -90,8 +90,8 @@ copies.
 | **Waiting for check-in** | Registered, never reported | Start it with its `gateway.env`. It reports within a minute of starting. |
 | **Waiting for devices** | Reports, but no device used it | Point devices at it with `GatewayURL`. |
 | **Working** | Reports, and devices go through it | Nothing |
-| **Not working** | It reports a problem: its proxy asks for a sign-in, it cannot reach your proxy, it cannot reach Blindsight, or it says it is unavailable | Follow the sentence on the row, then [Troubleshooting](#troubleshooting). |
-| **Not reporting** | No heartbeat for 5 minutes | Check that it runs and can reach Blindsight, or your proxy. Its token may also have been rotated. |
+| **Not working** | It reports a problem and can still be heard: it cannot reach your proxy, it cannot reach Blindsight, or it says it is unavailable | Follow the sentence on the row, then [Troubleshooting](#troubleshooting). |
+| **Not reporting** | No heartbeat for 5 minutes. The row says since when. It cannot say why, because it cannot reach Blindsight | Check that it runs. If it goes through a proxy, exempt `platform.blindsight.io` and `downloads.blindsight.io` from proxy sign-in and TLS inspection. Its `/healthz` on port 9090 names the reason (`last_failure`, `platform_problem`). Its token may also have been rotated. |
 | **Revoked** | Its token was revoked | Register a new gateway. A revoked gateway cannot be restored. |
 
 A gateway without a token is not listed at all: it never reports. Its own `/healthz`
@@ -353,7 +353,7 @@ console.
 | `504 connect_timeout` or `upstream_timeout` | Blindsight or your proxy did not answer in 10 seconds | Check the outbound path. |
 | `502 dns_failed` | The gateway host cannot resolve the Blindsight name | Fix DNS on the gateway host, or use an outbound proxy. |
 | `connection_error` now and then on an otherwise working gateway | A client closed its connection early | Harmless when it is occasional. |
-| `/healthz` lists `platform_unreachable`; the console shows **Not working** or **Not reporting** | Two heartbeats in a row did not reach `platform.blindsight.io` | Check the firewall, the proxy exception, DNS, and the host's clock. |
+| `/healthz` lists `platform_unreachable`; the console shows **Not reporting** | Two heartbeats in a row did not reach `platform.blindsight.io`. `last_failure.kind` says why: `proxy_sign_in`, `tls_inspection`, `unreachable`, `dns` or `refused` | Check the firewall, the proxy exception (sign-in and TLS inspection), DNS, and the host's clock. After it recovers, the gateway's detail shows "Was not reporting ... to ..." with the reason. |
 | The log has `heartbeat_rejected`; `/healthz` lists `token_rejected` | The token was rotated or revoked, or mistyped | Put the current token in `gateway.env` and restart. |
 | The gateway is not in the console | It has no token, so it never reports | Register it and set `GATEWAY_TOKEN`. |
 | A device reads **Offline** after you set `GatewayURL` | It cannot reach the gateway, or the value is wrong | Check the value (with `http://` and `:3128`), that the device resolves the name, and that 3128 is open from its network. On Windows, look for `gateway_setting_invalid` in `install-status.json`. |
