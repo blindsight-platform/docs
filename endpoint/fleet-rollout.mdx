@@ -29,6 +29,23 @@ See [Identity binding](/endpoint/identity) for the directory and SSO side,
 and [Installing the agent](/endpoint/install) for what an install changes on
 a single machine. This page is the IT‑side rollout.
 
+## Before you download a kit
+
+If your devices use the [egress gateway](/endpoint/plan/gateway), have it reporting
+first: install it, then check that the console's **Egress gateway** page shows it as
+**Waiting for devices** or **Working**. A kit carries the gateway address to every
+device, so a kit built without it sends devices direct.
+
+On **Endpoint → Configurations → Install kits**, the **Gateway address** field is
+filled in for you when your workspace has exactly one gateway that is not revoked
+and has reported its address. With two or more gateways, or one that has never
+reported, the field is empty: type `http://<name>:3128`, using the name you chose in
+[The gateway address](/endpoint/plan/gateway-install#the-gateway-address). Include
+`http://` and the port. Clear the field for devices that go direct.
+
+You also need a console role that can manage devices (`endpoint.devices.manage`),
+because a kit holds a live enrollment token.
+
 ## 1. Create the fleet enrollment token
 
 <Steps>
@@ -77,13 +94,13 @@ The kit is the quickest way to get a working command for your workspace, with a
 live enrollment token already in it. It does **not** hold the MSI.
 
 <Steps>
-  <Step title="Set the gateway, if you use one">
-    Open **Endpoint → Configurations → Install kits**. If devices reach
-    Blindsight through your [egress gateway](/endpoint/plan/gateway), type its
-    address in **Gateway address** first, for example
-    `http://gw.example.internal:3128`. The kit's scripts then pass
-    `GATEWAY="http://gw.example.internal:3128"` to the installer. Leave it empty
-    for devices that go direct.
+  <Step title="Check the gateway address, if you use a gateway">
+    Open **Endpoint → Configurations → Install kits** and look at **Gateway
+    address** (see [Before you download a kit](#before-you-download-a-kit)). If it
+    is empty, type `http://<name>:3128`, for example
+    `http://blindsight-gw.bank.internal:3128`. The kit's scripts then pass
+    `GATEWAY="http://blindsight-gw.bank.internal:3128"` to the installer. Leave it
+    empty for devices that go direct.
   </Step>
   <Step title="Download the kit">
     On the **Windows** row, select **Download kit**. The zip holds
@@ -105,6 +122,10 @@ live enrollment token already in it. It does **not** hold the MSI.
 
 The kit is a secret: it holds an enrollment token in `install.bat` and
 `install.ps1`.
+
+**You are done when** the device appears in **Endpoint → Devices** about a minute
+after the install, and, if you use a gateway, the **Egress gateway** page lists it
+under **Devices through it**.
 
 The MSI writes `HKLM\SOFTWARE\Blindsight` (`CloudBaseURL`,
 `EnrollmentToken`, `SSOLoginBase`), generates a **per-machine**
@@ -771,8 +792,9 @@ package (`.pkg`), not the disk image.
 <Steps>
   <Step title="Download the kit">
     Open **Endpoint → Configurations → Install kits**. If devices use your
-    [egress gateway](/endpoint/plan/gateway), type its address in **Gateway
-    address** first: the profile then carries it as `GatewayURL`. On the
+    [egress gateway](/endpoint/plan/gateway), check **Gateway address** first (see
+    [Before you download a kit](#before-you-download-a-kit)): the profile then
+    carries it as `GatewayURL`. On the
     **macOS** row, set **For up to** to the number of Macs, then select
     **Download kit**. The profile's token ends 30 days after the download and
     stops at that many Macs.
@@ -799,6 +821,10 @@ package (`.pkg`), not the disk image.
     [employee notice](/endpoint/employee-notice).
   </Step>
 </Steps>
+
+**You are done when** the Mac appears in **Endpoint → Devices**, protection
+starts once its person has approved the certificate, and, if you use a
+gateway, the **Egress gateway** page lists it under **Devices through it**.
 
 To check a Mac and to remove the agent, see
 [Packaging and silent install](/endpoint/plan/silent-install#macos).

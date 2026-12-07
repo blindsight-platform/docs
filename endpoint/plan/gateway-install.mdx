@@ -12,21 +12,58 @@ For what the gateway is and the firewall rules, see
 
 ## Before you start
 
+You need: a Linux server for the gateway (see
+[Host requirements](/endpoint/plan/gateway#host-requirements)), the firewall rules
+from [Egress gateway](/endpoint/plan/gateway#firewall-rules) opened for it, a person
+who can create a DNS record, and a console role that can register it (see
+[Register the gateway](#register-the-gateway-in-the-console)).
+
+### The gateway address
+
+Laptops find the gateway by one address, and you choose it now. It is always
+`http://<name>:3128`, where `<name>` is a DNS name from **your own** network:
+
+| Choice | Example | Notes |
+| ------ | ------- | ----- |
+| The name your IT already gave the server the gateway runs on | `srvgw01.bank.local` | Nothing to ask for. |
+| An alias your network team creates for it | `blindsight-gw.bank.internal` | Ask for a DNS alias (CNAME) that points at the server. |
+| The server's internal IP address | `10.20.5.14` | Works, but every device must be changed if the server is replaced. A name survives a server change. |
+
+Whatever you choose:
+
+- every laptop and virtual desktop must resolve the name;
+- they must reach the server on TCP 3128 (the firewall rule you open for it);
+- you type the **name only** in the console, and the console shows
+  `http://<name>:3128` back to you. The same name goes into `gateway.env` as
+  `GATEWAY_PUBLIC_NAME`, and the install kits carry it to the devices.
+
+To check from a laptop once the gateway runs, in PowerShell:
+
+```powershell
+Test-NetConnection blindsight-gw.bank.internal -Port 3128
+```
+
+Expect `TcpTestSucceeded : True`. On a Mac, `nc -vz blindsight-gw.bank.internal 3128`
+prints `succeeded`.
+
+### The other values
+
 Write these down. The console asks for them and builds `gateway.env` from them, with
 the token in it. That file is the one you install: you do not need to edit the
 example `gateway.env` in the package.
 
 | Value | Example | Where it goes |
 | ----- | ------- | ------------- |
-| The name or address devices use to reach the gateway | `gw.example.internal` | `GATEWAY_PUBLIC_NAME`, and the devices' `GatewayURL` |
-| Your laptop and VDI networks | `10.20.0.0/16` | `GATEWAY_CLIENT_CIDRS` |
+| The gateway address (above) | `gw.example.internal` | `GATEWAY_PUBLIC_NAME`, and the devices' `GatewayURL` |
+| Your laptop and VDI networks, as address ranges (CIDR: a network address and the number of fixed bits). Ask your network team for the ranges the gateway sees laptops arrive from. | `10.20.0.0/16` | `GATEWAY_CLIENT_CIDRS` |
 | Your admin and monitoring networks, for port 9090 | `10.99.0.0/24` | `GATEWAY_ADMIN_CIDRS` |
 | Your outbound proxy, only if the gateway must use one | `http://proxy.example.internal:8080` | `GATEWAY_UPSTREAM_PROXY` |
-| Whether many virtual desktops share one outgoing address (NAT) | Yes or no | `GATEWAY_MAX_PER_CLIENT=256` when yes |
+| Whether many virtual desktops share one outgoing address (NAT: the network translates many machines to one address) | Yes or no | `GATEWAY_MAX_PER_CLIENT=256` when yes |
 | Where it runs | Podman on RHEL 9, Docker, or OpenShift 4 | The install page for that runtime |
 
-Create a DNS record for the name devices use, pointing at the gateway host (or, on
-OpenShift, at the load balancer address). Devices must be able to resolve it.
+If you chose an alias or a new name, have the DNS record created now, pointing at
+the gateway host (or, on OpenShift, at the load balancer address). Devices must be
+able to resolve it.
 
 ## Download and verify the package
 
@@ -114,9 +151,11 @@ can register up to 10 gateways.
   <Step title="Answer the questions">
     - **Name it**: a **Gateway name** for the console, for example `Main site`; the
       **Address devices use to reach it**, the name from
-      [Before you start](#before-you-start), for example `gw.example.internal` (add
-      a port only if devices reach it on a port other than 3128); and **Where it
-      runs**: Podman on RHEL, Docker, or OpenShift.
+      [The gateway address](#the-gateway-address), for example
+      `blindsight-gw.bank.internal` (add a port only if devices reach it on a port
+      other than 3128); and **Where it runs**: Podman on RHEL, Docker, or OpenShift.
+      Under the field the console shows `Devices will use http://<name>:3128`:
+      that is the address the install kits will carry.
     - **Device networks**: your laptop and VDI ranges. The field starts with every
       private range; narrow it.
     - **Admin network**: optional. Empty means only the gateway host may read port 9090.
@@ -166,6 +205,11 @@ heartbeat, which comes within a minute of starting.
   appear in the console, and its own `/healthz` and log say `not_registered`. Add a
   token when you are ready, and restart it.
 </Note>
+
+## You are done when
+
+You hold a verified package and a `gateway.env` that has your token in it. The
+console lists the gateway as **Waiting for check-in**.
 
 ## Next
 

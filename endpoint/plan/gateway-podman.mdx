@@ -7,6 +7,9 @@ Do the steps in [Before you install](/endpoint/plan/gateway-install) first: down
 and verify the package, and register the gateway in the console to get its
 `gateway.env`.
 
+You need: a RHEL 9 server where you have administrator rights, the unpacked
+package folder, and the `gateway.env` file from the console.
+
 Rootless Podman, run by systemd as a dedicated service user. Tested on Podman 4.4, 4.9
 and 5.x on RHEL 9.
 
@@ -198,6 +201,11 @@ sudo systemctl restart user@$(id -u blindsight-gw).service
 Create the folder `/etc/systemd/system/user@.service.d` first if it does not exist.
 Then add `PodmanArgs=--cpus=0.5` to the unit, run `U systemctl --user daemon-reload`
 and `U systemctl --user restart blindsight-gateway.service`.
+
+## You are done when
+
+`U podman healthcheck run blindsight-gateway` exits `0`, and the console lists the
+gateway as **Waiting for devices** (it can take a minute).
 
 ## Next
 

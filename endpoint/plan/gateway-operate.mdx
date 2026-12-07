@@ -44,7 +44,10 @@ gateway's name.
   </Step>
 
   <Step title="The relay works from a laptop network">
-    From a machine in `GATEWAY_CLIENT_CIDRS`:
+    From a machine in `GATEWAY_CLIENT_CIDRS`, first check that the name resolves and
+    port 3128 is reachable. In PowerShell, `Test-NetConnection gw.example.internal -Port 3128`
+    must report `TcpTestSucceeded : True`. On a Mac or Linux, `nc -vz gw.example.internal 3128`
+    prints `succeeded`. Then:
 
     ```bash
     curl -sS -x http://gw.example.internal:3128 -o /dev/null -w '%{http_code}\n' https://downloads.blindsight.io/
@@ -76,6 +79,10 @@ gateway's name.
     device under **Devices through it**.
   </Step>
 </Steps>
+
+You are done when all five checks pass and the console reads **Waiting for devices**
+(or **Working**, once a device uses it). Only then
+[download the install kits](/endpoint/fleet-rollout#before-you-download-a-kit).
 
 ## What the console shows
 
