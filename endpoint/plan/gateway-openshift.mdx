@@ -100,8 +100,9 @@ pods on different nodes, with a disruption budget and a network policy.
   OpenShift 4 default) the kubelet reaches port 9090 from a management address in
   the pod network, which the admin range refuses with `403`, and the pod restarts
   forever.
-- **Expose 3128 on a plain TCP address.** An OpenShift Route does not carry a CONNECT
-  proxy. The manifest uses a `LoadBalancer` Service on TCP 3128 with
+- **Expose 3128 on a plain TCP address.** An OpenShift Route does not carry a plain
+  CONNECT proxy (with TLS on the gateway a passthrough Route does: see
+  [TLS on port 443](/endpoint/plan/gateway-tls)). The manifest uses a `LoadBalancer` Service on TCP 3128 with
   `externalTrafficPolicy: Local`, which keeps each laptop's real address on MetalLB,
   F5 and similar. The load balancer must be **internal only**. A default AWS
   `LoadBalancer` is a classic, internet-facing one that shows every laptop as the
