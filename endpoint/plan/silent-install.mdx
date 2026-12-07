@@ -36,7 +36,7 @@ console's install kit holds `install.bat`, `uninstall.cmd` and a `README.txt`. S
 | -------- | -------- | ------------ |
 | `CLOUD_BASE` | Yes for a fleet. Without it the agent uses its built-in default. | Your platform's address: `https://platform.blindsight.io` on the Blindsight cloud. Written to `HKLM\SOFTWARE\Blindsight\CloudBaseURL`. |
 | `ENROLL_TOKEN` | One of the two | The enrollment token on the command line. Hidden from the Windows Installer log, but visible to anything that can read the command line. |
-| `ENROLL_TOKEN_FILE` | One of the two | The path of a file that holds the token, so the token never appears on a command line. The installer reads at most 256 bytes from a regular file (never a link), seals the token with DPAPI, and deletes the file only when it sits under `C:\ProgramData\Blindsight\`. When both are given, the file wins. A file that is refused falls back to `ENROLL_TOKEN`. |
+| `ENROLL_TOKEN_FILE` | One of the two | The path of a file that holds the token, so the token never appears on a command line. The installer reads at most 256 bytes from a regular file (never a link), seals the token with DPAPI, and deletes the file only when it sits under `C:\ProgramData\Blindsight\`. When both are given, the file wins. A file that is refused falls back to `ENROLL_TOKEN`. The file and its folder must be owned by `SYSTEM` or Administrators, and nobody else may be able to change the file: see [Where the token file goes](#where-the-token-file-goes). |
 | `WORKSPACE_ID` | No | Pins the machine to one workspace. Written to `HKLM\SOFTWARE\Blindsight\WorkspaceId`. A token from any other workspace is then refused on this machine. The macOS install kit's profile already holds it. For Windows, ask Blindsight. |
 | `GATEWAY` | No | The [egress gateway](/endpoint/plan/gateway) address, `http://<gateway name>:3128`, with no user name, password or path. Written to `HKLM\SOFTWARE\Blindsight\GatewayURL`. Every call from the agent to Blindsight then goes only through the gateway. See [Point devices at the gateway](/endpoint/plan/gateway-devices). |
 | `UNINSTALL_CODE` | Only to uninstall under **enforce** | See [Uninstall codes](/endpoint/uninstall#uninstall-codes). Never remembered and hidden from the log. |
@@ -47,10 +47,11 @@ properties never retargets a device.
 
 ### Install
 
-With the token in a file next to the MSI in your package:
+With the token in a file next to the MSI in your package, saved as `install.cmd` in
+the same folder:
 
 ```text
-msiexec /i "Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token"
+msiexec /i "%~dp0Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN_FILE="%~dp0enroll.token"
 ```
 
 With the token on the command line:
@@ -59,8 +60,29 @@ With the token on the command line:
 msiexec /i "Blindsight-3.0.0.msi" /qn /norestart CLOUD_BASE="https://platform.blindsight.io" ENROLL_TOKEN="<token>"
 ```
 
-`%~dp0` is the folder of the script that runs the command. In a delivery tool
-that runs `msiexec` directly, give the full path of the token file instead.
+`%~dp0` is the folder of the script that runs the command, so this line works
+only inside `install.cmd`. It names the MSI through `%~dp0` too, because a tool or
+**Run as administrator** may start the script in another folder, such as
+`C:\Windows\System32`. In a delivery tool that runs `msiexec` directly, give the
+full paths of the MSI and the token file instead.
+
+#### Where the token file goes
+
+Put the package in a folder only administrators can change, for example a new
+folder made with `mkdir "%ProgramData%\BlindsightSetup"` in an administrator
+Command Prompt, or your delivery tool's own cache. The installer refuses an
+`enroll.token` that other people could change, and the install then ends with
+`1603` (Error 1722 in `WriteManagedConfig` in the Windows Installer log). Two
+common places are refused:
+
+- A folder made directly under `C:\`, such as `C:\Install`. It inherits **Modify**
+  for every signed-in user from the root of the drive.
+- A person's own folders, such as **Downloads** or **Desktop**. That person owns
+  them.
+
+The check stops a person from swapping the token and enrolling the machine into
+another workspace. A folder other people can change is not a safe place to run an
+install as `SYSTEM` from in any case.
 
 <Warning>
   The token is a fleet secret. Keep it in your tool's secret store, do not turn on
