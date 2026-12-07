@@ -73,14 +73,12 @@ How it works:
 - If your proxy answers `407` (sign-in required), each tunnel fails with
   `upstream_407` in the log and the laptop gets HTTP `502`. The gateway cannot
   reach Blindsight either, so the console cannot hear from it: after about five
-  minutes it shows the gateway as **Not reporting**, since the time of its last
-  report, without a reason. The reason is on the gateway itself: its `/healthz`
-  stays `200` and lists `platform_unreachable`, and names the cause (`last_failure`
-  with the kind `proxy_sign_in`, and `platform_problem` in words). When the gateway
-  gets through again it tells the console what happened, and the gateway's detail
-  shows "Was not reporting 10:43 to 10:56: its proxy asked for a sign-in".
-- A proxy that inspects TLS for the Blindsight hosts does the same, with the kind
-  `tls_inspection`. The gateway has no setting to trust your inspection
+  minutes it shows the gateway as **Not reporting**, with no reason. The reason is
+  in the gateway's own log, as a `heartbeat_failed` line with `reason` set to
+  `upstream_407` (see [Logs](/endpoint/plan/gateway-operate#logs)). Its `/healthz`
+  stays `200` and lists `platform_unreachable`.
+- A proxy that inspects TLS for the Blindsight hosts does the same, with the
+  `reason` `tls_failed`. The gateway has no setting to trust your inspection
   certificate, so exempt the two hosts from inspection even if every laptop trusts it.
 
 ## Allow-list
