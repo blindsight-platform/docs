@@ -43,13 +43,23 @@ Set these only if the gateway must leave your network through your own proxy.
 | `GATEWAY_UPSTREAM_PROXY` | None (the gateway connects directly) | `http://host:port` or `http://user:password@host:port`. Plain `http://` only; an `https://` proxy address is refused. No path. | When the gateway may not reach the internet directly. |
 | `GATEWAY_UPSTREAM_PROXY_FILE` | None | The path of a file whose first line is the proxy address in the same form | Instead of `GATEWAY_UPSTREAM_PROXY`, when the address holds a password and you want it in a mounted secret. Set one of the two, not both. |
 
+On your proxy, for the gateway's address:
+
+- **Exempt `platform.blindsight.io` and `downloads.blindsight.io` from proxy
+  sign-in.** Or give the gateway a Basic credential, as below.
+- **Exempt the same two hosts from TLS inspection.** The gateway has no setting
+  to trust your inspection certificate. With inspection on and no exemption, the
+  gateway cannot reach Blindsight, so it cannot report: the console shows it as
+  **Not reporting** (see below).
+
 How it works:
 
 - The gateway sends `CONNECT platform.blindsight.io:443` to your proxy **by name**.
   Your proxy resolves the name, not the gateway.
 - **Recommended:** on your proxy, let the gateway's address reach the two Blindsight
   hosts without sign-in. Then no password is stored on the gateway.
-- **Or** use a service account with Basic credentials:
+- **Or** use a service account. Basic sign-in works, with the credential in
+  `GATEWAY_UPSTREAM_PROXY`:
   `GATEWAY_UPSTREAM_PROXY=http://svc-blindsight:password@proxy.example.internal:8080`.
   Percent-encode special characters in the user name and password (`@` is `%40`,
   `:` is `%3A`). The connection to your proxy is plain HTTP, so the credentials
@@ -61,8 +71,15 @@ How it works:
 - The gateway checks every 30 seconds that it can open a TCP connection to your
   proxy. While it cannot, `/healthz` answers `503` with `upstream_unreachable`.
 - If your proxy answers `407` (sign-in required), each tunnel fails with
-  `upstream_407` in the log and the laptop gets HTTP `502`. The console shows the
-  gateway as **Not working**, with "Its proxy asks for a sign-in".
+  `upstream_407` in the log and the laptop gets HTTP `502`. The gateway cannot
+  reach Blindsight either, so the console cannot hear from it: after about five
+  minutes it shows the gateway as **Not reporting**, with no reason. The reason is
+  in the gateway's own log, as a `heartbeat_failed` line with `reason` set to
+  `upstream_407` (see [Logs](/endpoint/plan/gateway-operate#logs)). Its `/healthz`
+  stays `200` and lists `platform_unreachable`.
+- A proxy that inspects TLS for the Blindsight hosts does the same, with the
+  `reason` `tls_failed`. The gateway has no setting to trust your inspection
+  certificate, so exempt the two hosts from inspection even if every laptop trusts it.
 
 ## Allow-list
 

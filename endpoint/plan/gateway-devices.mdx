@@ -219,6 +219,23 @@ decides whether it can.
   agent. Exclude `BlindsightAgent.exe` from the kill switch, as described in
   [Fleet rollout](/endpoint/fleet-rollout#vpns-cloud-machines-and-virtual-desktops).
 
+## Laptops that arrive with a public address
+
+Laptops that reach the gateway through its public name, from home or from a
+network that is not yours, arrive with their **public address**, not an address
+inside your network. The gateway checks that address against
+`GATEWAY_CLIENT_CIDRS`, and refuses an address that is not listed with `403` and
+the reason `client_not_allowed`.
+
+- Add the public address ranges the laptops arrive from to `GATEWAY_CLIENT_CIDRS`
+  (see [Gateway settings](/endpoint/plan/gateway-settings)), and restart the
+  gateway.
+- Allow the same addresses on TCP 3128 in the **firewall of the gateway host**
+  (and of any load balancer in front of it). The setting alone does not open the
+  port.
+- Keep the list as narrow as you can. Port 3128 is open to those addresses, and
+  the gateway only relays to the Blindsight hosts.
+
 ## Roll it out
 
 <Steps>

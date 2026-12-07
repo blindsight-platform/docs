@@ -35,7 +35,7 @@ a single machine. This page is the IT‑side rollout.
   <Step title="Open Endpoint → Devices">
     **Endpoint → Devices → create token.** The copy-paste install command
     with the token already baked in is on
-    **Endpoint → Configurations → Install**.
+    **Endpoint → Configurations → Install kits**.
   </Step>
   <Step title="Copy the token">
     Shown when it is minted. Store it in your MDM secret vault. One
@@ -60,14 +60,51 @@ msiexec /i Blindsight-<version>.msi /qn ^
   ENROLL_TOKEN=antde_xxxxxxxxxxxxxxxxxxxx
 ```
 
-`CLOUD_BASE` and `ENROLL_TOKEN` are the **only two** properties the
-package takes. Both are 64‑bit, per‑machine, x64 only.
+`CLOUD_BASE` and `ENROLL_TOKEN` are the two you need for a first install; the
+other properties are listed in
+[Packaging and silent install](/endpoint/plan/silent-install#msi-properties).
+The package is 64‑bit, per‑machine, x64 only.
 
 Deploy via:
 
 - **Intune** as a Win32 app. See [Deploying with Intune](#deploying-with-intune).
 - **Group Policy** as a startup script. See [Deploying with Group Policy](#deploying-with-group-policy).
 - **Configuration Manager (SCCM)** and other tools. See [Configuration Manager and other tools](#configuration-manager-and-other-tools).
+
+### Use the Windows install kit
+
+The kit is the quickest way to get a working command for your workspace, with a
+live enrollment token already in it. It does **not** hold the MSI.
+
+<Steps>
+  <Step title="Set the gateway, if you use one">
+    Open **Endpoint → Configurations → Install kits**. If devices reach
+    Blindsight through your [egress gateway](/endpoint/plan/gateway), type its
+    address in **Gateway address** first, for example
+    `http://gw.example.internal:3128`. The kit's scripts then pass
+    `GATEWAY="http://gw.example.internal:3128"` to the installer. Leave it empty
+    for devices that go direct.
+  </Step>
+  <Step title="Download the kit">
+    On the **Windows** row, select **Download kit**. The zip holds
+    `install.bat`, `install.ps1`, `uninstall.cmd`, `detect.ps1` and
+    `README.txt`.
+  </Step>
+  <Step title="Download the MSI">
+    Further down the same page, select **Download MSI**. Put the file in the
+    kit folder, next to `install.bat`, and keep the name it was downloaded
+    with: `install.bat` names that file.
+  </Step>
+  <Step title="Run it">
+    On a single machine, open a Command Prompt as administrator, change to the
+    kit folder, and run `install.bat`. For a fleet, hand the whole folder to
+    your tool as described under the Intune, Group Policy and Configuration
+    Manager headings below.
+  </Step>
+</Steps>
+
+The kit is a secret: it holds an enrollment token in `install.bat` and
+`install.ps1`.
 
 The MSI writes `HKLM\SOFTWARE\Blindsight` (`CloudBaseURL`,
 `EnrollmentToken`, `SSOLoginBase`), generates a **per-machine**
@@ -135,13 +172,13 @@ it to a group. The app it creates uses the same settings as this page, and
 ### Create the app
 
 The console walks through these same steps one at a time: open
-**Endpoint → Configurations → Install**, choose **Windows**, then **Intune**.
+**Endpoint → Configurations → Install kits**, choose **Windows**, then **Intune**.
 It shows the install command with a **Generate token** button, so the
 command you copy already holds a token.
 
 <Steps>
   <Step title="Package the MSI">
-    From **Endpoint → Configurations → Install**, download
+    From **Endpoint → Configurations → Install kits**, download
     `Blindsight-<version>.msi` (**Download MSI**) and the install kit
     (**Download kit**). Put the MSI and the kit's `uninstall.cmd` in one
     folder and package it with the Microsoft Win32 Content Prep Tool
@@ -700,7 +737,7 @@ For Configuration Manager (SCCM), create an application or package with
 `install.bat`, run it as the system account whether or not a user is signed
 in, and detect by the file `C:\Program Files\Blindsight\BlindsightAgent.exe`
 existing. For an RMM tool or a one-off install, run the `msiexec` command
-from **Endpoint → Configurations → Install → Command line** from an
+from **Endpoint → Configurations → Install kits → Command line** from an
 elevated prompt, with the MSI in the same folder.
 
 ## 2b. macOS push
@@ -721,10 +758,50 @@ carries an enrollment token. See
 person then approves the inspection certificate and the protection service
 when macOS asks.
 
-**Endpoint → Configurations → Install** offers a macOS install kit: a
+**Endpoint → Configurations → Install kits** offers a macOS install kit: a
 README with the download links, checksums and steps for both builds on
 your release channel. When it includes the managed configuration profile,
 the kit holds an enrollment token: treat it as a secret.
+
+### Silent install with your MDM
+
+For a Mac that nobody signs in on, use the macOS install kit and the installer
+package (`.pkg`), not the disk image.
+
+<Steps>
+  <Step title="Download the kit">
+    Open **Endpoint → Configurations → Install kits**. If devices use your
+    [egress gateway](/endpoint/plan/gateway), type its address in **Gateway
+    address** first: the profile then carries it as `GatewayURL`. On the
+    **macOS** row, set **For up to** to the number of Macs, then select
+    **Download kit**. The profile's token ends 30 days after the download and
+    stops at that many Macs.
+  </Step>
+  <Step title="Deploy the profile first">
+    Upload `40-managed-config.mobileconfig` to your MDM and scope it to the
+    Macs as a **device** profile. Jamf Pro: Computers → Configuration Profiles →
+    Upload. Intune: Devices → macOS → Configuration profiles → Create →
+    Templates → Custom. Kandji and Mosyle take it as a custom profile. It
+    carries the console address, your workspace ID and the enrollment token, so
+    treat it as a secret and delete your copy once it is uploaded.
+  </Step>
+  <Step title="Deploy the package as an install job">
+    The kit's `README.txt` gives the download link and SHA-256 for the Apple
+    silicon package and for the Intel package, both on `downloads.blindsight.io`.
+    Add each to your MDM and scope it to the Macs with that processor. Jamf Pro:
+    Settings → Packages, then a policy that installs it. Intune: Apps → macOS →
+    Add → macOS app (PKG). Kandji and Mosyle: Custom Apps.
+  </Step>
+  <Step title="Each person approves once">
+    The agent reads the profile and enrols on its own, with no sign-in at the
+    Mac. Each person who uses the Mac approves the Blindsight certificate once,
+    when macOS asks. Protection starts after that. See the
+    [employee notice](/endpoint/employee-notice).
+  </Step>
+</Steps>
+
+To check a Mac and to remove the agent, see
+[Packaging and silent install](/endpoint/plan/silent-install#macos).
 
 For a single-tenant or self-hosted platform, push a configuration
 profile in the `dev.blindsight` preferences domain so the app talks to
