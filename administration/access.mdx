@@ -39,20 +39,35 @@ leads only to a refusal is worse than no entry.
 
 ## Built-in roles
 
-Nine roles ship with the platform. Five of them exist specifically so a
-large organisation can separate duties instead of handing out `admin`.
+Fourteen roles are offered when you invite someone or change a person's role.
+Some of them exist so a large organisation can separate duties instead of
+handing out `admin`.
+
+| Role                    | What it is for                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| **admin**               | Full access to everything in the workspace.                                                            |
+| **security-admin**      | Runs access control, sign-in policy and SSO, and holds **no** tenant data permissions at all.          |
+| **security-analyst**    | Watches the firewall, tunes detection and rules, and runs and reviews scans. Reads datasets, reports and the people list; cannot change people. |
+| **developer**           | Integrates an app: API keys, playground, the scan endpoints and the app registration. Reads datasets and projects. No people, no policy, no data changes. |
+| **data-manager**        | Owns datasets, projects, scans and reports end to end, including who can reach a dataset. Reads Runtime Security. No people, no policy. |
+| **compliance-auditor**  | Reads the platform and the audit trail, and produces compliance reports and exports. Changes nothing else. |
+| **deployment-admin**    | Installs the gateway and deploys the agents: devices, enrolment, Intune packages. No people, no policies, no compliance. |
+| **endpoint-admin**      | Runs Endpoint: policies, devices, enrolment, protections, AI services and requests. Cannot register the gateway. No compliance. |
+| **endpoint-operator**   | Runs Endpoint day to day like an `endpoint-admin`, and reads compliance and reports. Cannot register the gateway or manage people. |
+| **endpoint-observer**   | Sees the Endpoint fleet, compliance and reports. Changes nothing.                                      |
+| **endpoint-viewer**     | Sees the Endpoint fleet and Shadow AI, and reads Runtime Security. Changes nothing.                    |
+| **manager** (Team manager) | Sees the people who report to them and decides their team's requests. Nothing else.                 |
+| **viewer**              | Reads datasets, scans, projects, reports, compliance pages and Runtime Security. Changes nothing.      |
+| **works-council**       | The employee representatives' seat: reads what is collected and every change. Offered only while the works council module is on. |
+
+Four more built-in roles are not part of that list:
 
 | Role                    | What it is for                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
 | **owner**               | Platform-level license and user management. Deliberately **no** tenant data access.                    |
-| **admin**               | Org-level power user with full data access inside their org.                                           |
-| **security-admin**      | Runs access control and auth policy, and holds **no** tenant data permissions at all.                  |
-| **security-analyst**    | Watches the firewall and tunes detection. Reads data to investigate; cannot change access or delete evidence. |
-| **data-manager**        | Owns the data lifecycle end to end, including who can reach a dataset. No access-control or policy power. |
-| **compliance-auditor**  | Read-only, plus producing reports and verifying the audit chain.                                       |
-| **developer**           | Integrates an app with the firewall: keys, playground, scan endpoints. No roster, no policy, no data mutation. |
 | **user**                | The standard contributor: datasets, scans, projects, reports, rules, healing.                          |
-| **viewer**              | Read-only.                                                                                             |
+| **endpoint-only**       | Uses the Blindsight app on their computer only. Cannot sign in to the console, whatever other role they hold. Only an admin gives or removes it. |
+| **msp-billing**         | Reads an MSP account's billing numbers. Offered only in an MSP account.                                |
 
 <Note>
   `security-admin` is the role that makes the platform separable: an IT
@@ -72,6 +87,25 @@ large organisation can separate duties instead of handing out `admin`.
   change the thing they audit is not an auditor. Its only writes are
   producing reports and running the audit-chain verification.
 </Note>
+
+## Who can manage the admins
+
+One person in each workspace is its **first admin**: the administrator the
+workspace was created with. The rule is short:
+
+- The first admin can change the roles of, switch off, remove, and reset the
+  password or two-factor of the workspace's other admins.
+- Any other admin cannot manage an admin. They stay peers: each can still do
+  everything else an admin can.
+- Nobody in the workspace can manage the first admin, not even another admin.
+  Only Blindsight can, and only Blindsight can move the mark to a different
+  admin.
+- A workspace always keeps at least one active admin. Removing, switching off
+  or demoting the last one is refused.
+
+The **People** tab shows the reason on the row of an admin you may not manage.
+Every action one admin takes on another admin is written to the
+[audit trail](/compliance/audit-trail) at high severity.
 
 ## Custom roles
 
