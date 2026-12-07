@@ -35,7 +35,7 @@ a single machine. This page is the IT‑side rollout.
   <Step title="Open Endpoint → Devices">
     **Endpoint → Devices → create token.** The copy-paste install command
     with the token already baked in is on
-    **Endpoint → Configurations → Install**.
+    **Endpoint → Configurations → Install kits**.
   </Step>
   <Step title="Copy the token">
     Shown when it is minted. Store it in your MDM secret vault. One
@@ -135,13 +135,13 @@ it to a group. The app it creates uses the same settings as this page, and
 ### Create the app
 
 The console walks through these same steps one at a time: open
-**Endpoint → Configurations → Install**, choose **Windows**, then **Intune**.
+**Endpoint → Configurations → Install kits**, choose **Windows**, then **Intune**.
 It shows the install command with a **Generate token** button, so the
 command you copy already holds a token.
 
 <Steps>
   <Step title="Package the MSI">
-    From **Endpoint → Configurations → Install**, download
+    From **Endpoint → Configurations → Install kits**, download
     `Blindsight-<version>.msi` (**Download MSI**) and the install kit
     (**Download kit**). Put the MSI and the kit's `uninstall.cmd` in one
     folder and package it with the Microsoft Win32 Content Prep Tool
@@ -700,7 +700,7 @@ For Configuration Manager (SCCM), create an application or package with
 `install.bat`, run it as the system account whether or not a user is signed
 in, and detect by the file `C:\Program Files\Blindsight\BlindsightAgent.exe`
 existing. For an RMM tool or a one-off install, run the `msiexec` command
-from **Endpoint → Configurations → Install → Command line** from an
+from **Endpoint → Configurations → Install kits → Command line** from an
 elevated prompt, with the MSI in the same folder.
 
 ## 2b. macOS push
@@ -721,7 +721,7 @@ carries an enrollment token. See
 person then approves the inspection certificate and the protection service
 when macOS asks.
 
-**Endpoint → Configurations → Install** offers a macOS install kit: a
+**Endpoint → Configurations → Install kits** offers a macOS install kit: a
 README with the download links, checksums and steps for both builds on
 your release channel. When it includes the managed configuration profile,
 the kit holds an enrollment token: treat it as a secret.

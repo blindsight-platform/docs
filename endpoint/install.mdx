@@ -47,7 +47,7 @@ The two platforms enrol differently:
   <Step title="Windows: have the two values ready">
     A Windows install needs a **cloud base URL** (your workspace's API
     host) and an **enrollment token**. Both come from
-    **Endpoint → Configurations → Install** in the console. A Mac needs
+    **Endpoint → Configurations → Install kits** in the console. A Mac needs
     neither: the person's work account is what enrols it.
   </Step>
   <Step title="Allowlist the agent in your AV / EDR">
@@ -98,7 +98,7 @@ msiexec /i Blindsight-<version>.msi CLOUD_BASE="https://api.blindsight.example.c
 
 The console generates this exact line for your workspace, with a
 freshly minted token baked in, under
-**Endpoint → Configurations → Install**. The same screen streams a `.zip`
+**Endpoint → Configurations → Install kits**. The same screen streams a `.zip`
 containing `install.bat` and `install.ps1` if you would rather push a
 script.
 
@@ -185,7 +185,7 @@ one screen.
 
 ### The macOS install kit
 
-**Endpoint → Configurations → Install** also offers a macOS install kit: a
+**Endpoint → Configurations → Install kits** also offers a macOS install kit: a
 `.zip` holding a README with the download links for both disk images on
 your release channel, their SHA-256 checksums and sizes, the install
 and uninstall steps above, and a `40-managed-config.mobileconfig` profile
