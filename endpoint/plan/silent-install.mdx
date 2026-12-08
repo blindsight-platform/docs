@@ -8,6 +8,12 @@ Intune, Configuration Manager, Group Policy, or any other software delivery tool
 that can run a command as `SYSTEM` and read an exit code. It describes desktop
 **3.0.0**.
 
+You need: an enrollment token from **Endpoint → Configurations → Install kits**, the
+installers from **Downloads**, and, if you use the
+[egress gateway](/endpoint/plan/gateway), the gateway already reporting and its
+address, `http://<DNS name>:3128` (see
+[The gateway address](/endpoint/plan/gateway-install#the-gateway-address)).
+
 If you would rather have Blindsight build and assign the Intune app for you, see
 [Connect Intune](/endpoint/connect-intune). If you want a ready-made script, the
 console's install kit holds `install.bat`, `uninstall.cmd` and a `README.txt`. See

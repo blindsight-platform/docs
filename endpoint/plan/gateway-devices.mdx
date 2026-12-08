@@ -7,6 +7,14 @@ The agent sends its calls to Blindsight through the gateway once you tell it whe
 the gateway is. This needs desktop **3.0.0**. Desktop 2.1.5 does
 not use the gateway.
 
+You need: a gateway that the console shows as **Waiting for devices** or **Working**
+(see [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works)), and
+its address, `http://<name>:3128` (see
+[The gateway address](/endpoint/plan/gateway-install#the-gateway-address)). If you
+roll out with the console's install kits, they carry the address for you and you can
+skip this page until you want to change it later: see
+[Before you download a kit](/endpoint/fleet-rollout#before-you-download-a-kit).
+
 There are two ways:
 
 | | The `GatewayURL` setting (recommended) | A PAC rule |
@@ -263,7 +271,7 @@ the reason `client_not_allowed`.
 
 ## Block the direct path
 
-When the devices report through the gateway, block TCP 443 from your laptop and VDI
+Do this last, and only once every device goes through the gateway. When the devices report through the gateway, block TCP 443 from your laptop and VDI
 networks to `platform.blindsight.io` and `downloads.blindsight.io` at your firewall
 or proxy. Block by name, since the addresses change. An agent then reaches Blindsight
 only through the gateway.
@@ -273,3 +281,8 @@ Egress gateway page, the device count shows how many devices reach Blindsight th
 each gateway, through another proxy, or directly. A device on desktop 2.1.5 is
 counted as **not reported yet**, never as 0, and it loses its connection to
 Blindsight when you block the direct path.
+
+## You are done when
+
+The console shows every device as going through the gateway, none as direct or
+another proxy, and the direct route to the two Blindsight hosts is blocked.

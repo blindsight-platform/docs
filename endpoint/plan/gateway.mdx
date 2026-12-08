@@ -27,6 +27,16 @@ The egress gateway pages:
 | [Point devices at the gateway](/endpoint/plan/gateway-devices) | `GatewayURL` on Windows and macOS with any MDM or Group Policy, the PAC option, VPNs, and blocking the direct path |
 | [Run and troubleshoot the gateway](/endpoint/plan/gateway-operate) | Checks, what happens when the gateway is down, upgrades, token rotation, logs, metrics, uninstall, and a troubleshooting table |
 
+Terms used on these pages:
+
+| Term | Meaning |
+| ---- | ------- |
+| `CONNECT` | The proxy request that asks the gateway to open a tunnel to one host. |
+| CIDR range | A network written as an address and a length, such as `10.20.0.0/16`. |
+| NAT | The network replaces many machines' addresses with one outgoing address. |
+| PAC file | A script that tells a machine which proxy to use for which host. |
+| Heartbeat | The small report the gateway sends the console once a minute. |
+
 ## How it works
 
 <Frame caption="One exit point. Everything a laptop sends to Blindsight, including text sent to the cloud scanner, goes through the gateway. The AI services are reached by their usual route.">
@@ -120,7 +130,8 @@ coordination.
 
 <Steps>
   <Step title="Collect your values">
-    The name devices will use for the gateway, the laptop and VDI networks, the
+    The address devices will use for the gateway (`http://<DNS name>:3128`, from
+    your own DNS), the laptop and VDI networks, the
     admin network, and your outbound proxy if the gateway must use one. See
     [Before you start](/endpoint/plan/gateway-install#before-you-start).
   </Step>
@@ -143,9 +154,15 @@ coordination.
     Health, the console, and a test from a laptop network. See
     [Check that it works](/endpoint/plan/gateway-operate#check-that-it-works).
   </Step>
+  <Step title="Download the install kits">
+    Only now, with the gateway reporting. The kits' **Gateway address** field is
+    filled in for you when you have exactly one gateway. See
+    [Before you download a kit](/endpoint/fleet-rollout#before-you-download-a-kit).
+  </Step>
   <Step title="Point one device at it, then the fleet">
-    Set `GatewayURL` on one device, confirm it reports through the gateway, then
-    roll it out. See [Point devices at the gateway](/endpoint/plan/gateway-devices).
+    Install on one device first, confirm it reports through the gateway, then roll it
+    out. To set the address without a kit, see
+    [Point devices at the gateway](/endpoint/plan/gateway-devices).
   </Step>
   <Step title="Block the direct path">
     Only after the devices report through the gateway, block TCP 443 from laptops to
@@ -153,6 +170,9 @@ coordination.
     [Block the direct path](/endpoint/plan/gateway-devices#block-the-direct-path).
   </Step>
 </Steps>
+
+**You are done when** the console shows every device through the gateway and
+the direct route is blocked.
 
 ## What the gateway sends Blindsight
 
