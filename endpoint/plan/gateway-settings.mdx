@@ -42,11 +42,16 @@ Set these only if the gateway must leave your network through your own proxy.
 | -------- | ------- | -------------- | ----------------- |
 | `GATEWAY_UPSTREAM_PROXY` | None (the gateway connects directly) | `http://host:port` or `http://user:password@host:port`. Plain `http://` only; an `https://` proxy address is refused. No path. | When the gateway may not reach the internet directly. |
 | `GATEWAY_UPSTREAM_PROXY_FILE` | None | The path of a file whose first line is the proxy address in the same form | Instead of `GATEWAY_UPSTREAM_PROXY`, when the address holds a password and you want it in a mounted secret. Set one of the two, not both. |
+| `GATEWAY_UPSTREAM_AUTH` | `basic` when an account is set (a user name in `GATEWAY_UPSTREAM_PROXY`, or `GATEWAY_UPSTREAM_USER`, or `GATEWAY_UPSTREAM_PASSWORD_FILE`), else `none`. For a Windows proxy, set `ntlm` yourself | `none`, `basic` or `ntlm` | When your proxy wants the gateway to sign in. The gateway never picks the method from what your proxy offers. |
+| `GATEWAY_UPSTREAM_USER` | None | The account. For `ntlm`: `DOMAIN\user` or `user@domain`. For `basic`: the user name, no colon | With `ntlm`, or with `basic` when the password is in a file. |
+| `GATEWAY_UPSTREAM_PASSWORD_FILE` | None | The path of a file whose first line is the password. Other users must not be able to read it (`chmod 600`, or `640`/`440` for the gateway's group) | With `ntlm` (required), or with `basic` instead of a password in the proxy address. |
+| `GATEWAY_UPSTREAM_WORKSTATION` | Empty | 1 to 64 letters, digits, dots, dashes or underscores | Optional, `ntlm` only: the computer name your proxy and directory record for the sign-in. |
+| `GATEWAY_UPSTREAM_AUTH_BACKOFF_SECONDS` | `300` | 1 to 86400 | How long the gateway sends no credentials after a refused sign-in. |
 
 On your proxy, for the gateway's address:
 
 - **Exempt `platform.blindsight.io` and `downloads.blindsight.io` from proxy
-  sign-in.** Or give the gateway a Basic credential, as below.
+  sign-in.** Or give the gateway a service account for Basic or NTLM sign-in, as below.
 - **Exempt the same two hosts from TLS inspection.** The gateway has no setting
   to trust your inspection certificate. With inspection on and no exemption, the
   gateway cannot reach Blindsight, so it cannot report: the console shows it as
@@ -62,20 +67,89 @@ How it works:
   `GATEWAY_UPSTREAM_PROXY`:
   `GATEWAY_UPSTREAM_PROXY=http://svc-blindsight:password@proxy.example.internal:8080`.
   Percent-encode special characters in the user name and password (`@` is `%40`,
-  `:` is `%3A`). The connection to your proxy is plain HTTP, so the credentials
-  travel unencrypted on that hop.
-- Kerberos and NTLM are not supported. If your proxy allows nothing else, use the
-  address exception, or let the gateway reach the internet through your firewall
-  directly.
+  `:` is `%3A`). Or keep the password out of the address: set
+  `GATEWAY_UPSTREAM_AUTH=basic`, `GATEWAY_UPSTREAM_USER` and
+  `GATEWAY_UPSTREAM_PASSWORD_FILE`. The connection to your proxy is plain HTTP, so
+  Basic credentials travel unencrypted on that hop.
+- **Or** sign in with NTLM (NTLMv2 only, never NTLMv1 or LM):
+
+  ```bash
+  GATEWAY_UPSTREAM_PROXY=http://proxy.example.internal:8080
+  GATEWAY_UPSTREAM_AUTH=ntlm
+  GATEWAY_UPSTREAM_USER=CORP\svc-blindsight
+  GATEWAY_UPSTREAM_PASSWORD_FILE=/run/secrets/upstream-password
+  ```
+
+  **Set `GATEWAY_UPSTREAM_AUTH=ntlm` explicitly.** If you set only the account and
+  the password file, the gateway signs in with Basic, and a Windows proxy usually
+  refuses that with `407` even when it offers NTLM. Write the account with its
+  domain: `user@your.ad.domain` (the account's user logon name in Active
+  Directory) or `DOMAIN\user`. The `DOMAIN\user` form uses the pre-Windows 2000
+  logon name, which is at most 20 characters, so for a longer account name use the
+  `user@domain` form.
+
+  On OpenShift, put the three settings in the gateway's ConfigMap and the password
+  in a Secret mounted as a file:
+
+  ```yaml
+  # ConfigMap (data)
+  GATEWAY_UPSTREAM_PROXY: "http://proxy.example.internal:8080"
+  GATEWAY_UPSTREAM_AUTH: "ntlm"
+  GATEWAY_UPSTREAM_USER: "svc-blindsight@corp.example"
+  GATEWAY_UPSTREAM_PASSWORD_FILE: "/run/secrets/upstream/password"
+  ---
+  # Deployment, gateway container
+  volumeMounts:
+    - {name: upstream-password, mountPath: /run/secrets/upstream, readOnly: true}
+  # Deployment, pod spec
+  volumes:
+    - name: upstream-password
+      secret: {secretName: blindsight-gateway-upstream, defaultMode: 0440}
+  ```
+
+  Create the Secret with
+  `oc create secret generic blindsight-gateway-upstream --from-file=password=./password.txt`,
+  then restart the gateway (`oc rollout restart deployment/<name>`). A restart
+  tries the sign-in again at once.
+
+  Mount the password file read-only, readable by the gateway only (the image runs
+  as user 10001; on OpenShift any user in group 0, so use mode `0440`). The
+  password never travels: NTLM sends a proof computed from it. Each tunnel signs
+  in on its own connection to your proxy, so your proxy must keep the connection
+  open after its `407` answer, as squid and Windows proxies do.
+- Kerberos (Negotiate) is not supported. A proxy that offers only Negotiate is
+  reported as `upstream_auth_unsupported`, and the gateway sends it no
+  credentials. Use NTLM if your proxy also offers it, the address exception, or let
+  the gateway reach the internet through your firewall directly.
+- **A refused sign-in is not retried in a loop.** After your proxy refuses the
+  gateway's credentials, the gateway sends none for five minutes
+  (`GATEWAY_UPSTREAM_AUTH_BACKOFF_SECONDS`), then tries once. Until a sign-in has
+  worked, only one attempt is made at a time. A wrong password therefore counts at
+  most about once every five minutes against your directory's lock-out policy.
+  Meanwhile tunnels fail at once and the laptop gets HTTP `502`.
 - Your proxy must not inspect TLS for the two Blindsight hosts.
 - The gateway checks every 30 seconds that it can open a TCP connection to your
   proxy. While it cannot, `/healthz` answers `503` with `upstream_unreachable`.
-- If your proxy answers `407` (sign-in required), each tunnel fails with
-  `upstream_407` in the log and the laptop gets HTTP `502`. The gateway cannot
-  reach Blindsight either, so the console cannot hear from it: after about five
+- If your proxy answers `407` (sign-in required) and no sign-in is set, each
+  tunnel fails with `upstream_407` in the log and the laptop gets HTTP `502`. With
+  a sign-in set, the reasons are:
+
+  | Reason | Meaning |
+  | ------ | ------- |
+  | `upstream_auth_failed` | Your proxy refused the gateway's credentials. Check the account and the password file. |
+  | `upstream_auth_unsupported` | Your proxy asks for a method the gateway does not use (for example Kerberos only), or closes the connection during an NTLM sign-in. |
+  | `upstream_auth_unavailable` | The gateway could not prepare its sign-in (for example NTLM on a host in FIPS mode). |
+
+  Each appears on the `tunnel` and `heartbeat_failed` log lines, as its own log
+  line (with the account name, never the password), in `/healthz` `reasons` (still
+  `200`), and in the metrics as `gateway_failures_total{reason=...}`,
+  `gateway_upstream_auth_blocked` (`1` while no credentials are sent) and
+  `gateway_upstream_auth_refusals_total`.
+- In every case of a `407`, the gateway cannot reach Blindsight either, so the
+  console cannot hear from it: after about five
   minutes it shows the gateway as **Not reporting**, with no reason. The reason is
   in the gateway's own log, as a `heartbeat_failed` line with `reason` set to
-  `upstream_407` (see [Logs](/endpoint/plan/gateway-operate#logs)). Its `/healthz`
+  `upstream_407` or one of the reasons above (see [Logs](/endpoint/plan/gateway-operate#logs)). Its `/healthz`
   stays `200` and lists `platform_unreachable`.
 - A proxy that inspects TLS for the Blindsight hosts does the same, with the
   `reason` `tls_failed`. The gateway has no setting to trust your inspection
