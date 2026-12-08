@@ -7,6 +7,34 @@ Each entry below is one release, newest first. Agent releases are named
 **Endpoint** with their version. Console and platform releases are named
 **Platform** with their date.
 
+<Update label="Endpoint 3.1.0" description="December 8, 2026">
+  Endpoint 3.1.0 for Windows and Mac is on the `stable` channel. Devices on 3.0.0
+  update automatically unless **Install updates** is set to **Not automatically**;
+  on a managed fleet, push the 3.1.0 installer through your device management, with
+  the same command and settings as 3.0.0. A device upgrades in place and stays
+  enrolled.
+
+  - **A gateway with a certificate from your own authority is trusted.** When the
+    gateway address starts with `https://`, the device checks the gateway's
+    certificate against the public roots and against the roots the computer already
+    trusts (the ones you install by policy or device management), on Windows and
+    Mac. With 3.0.0, a certificate issued by a company's own authority was refused,
+    so devices could not enrol or report through such a gateway. See [Gateway
+    devices](/endpoint/plan/gateway-devices).
+  - **AI sites keep working behind a security product that re-signs them.** When a
+    product on your network re-signs AI sites with a certificate the device cannot
+    verify, those sites keep working. They are reported as passing through without
+    inspection, and the device shows as degraded with the reason, instead of the
+    sites breaking.
+  - **A company root deployed while the agent runs is picked up without waiting.**
+    Once the root is on the computer, sites that depended on it are inspected again.
+  - **Fewer false tamper records on Mac.** A Mac no longer records a
+    proxy-configuration tamper when a network service is switched off and on, or when
+    its own proxy configuration moves to a different address. Some network address
+    renewals can still produce one; that case is being worked on. Real removal of the
+    proxy configuration is still recorded.
+</Update>
+
 {/* Promote day: set the exact date in description when 3.0.0 is promoted to stable. */}
 <Update label="Endpoint 3.0.0" description="December 2026">
   Endpoint 3.0.0 for Windows and Mac is the next release after 2.1.5. It is on the
