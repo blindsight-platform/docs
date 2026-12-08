@@ -24,10 +24,17 @@ connect and writes the settings and commands for your choice.
   intermediate certificates after it in the same file.
 - The key in PEM, not encrypted. The mounted Secret or file protects it; an encrypted
   key stops the start with a message naming the setting.
-- **It must chain to a public certificate authority** for desktop 3.0.0: the agent
-  checks the gateway's certificate against the public authorities only. A name under a
-  public domain you own can still resolve only inside your network. A certificate from
-  your internal authority needs a newer agent, which is being prepared separately.
+- **Which authority:** with desktop **3.1.0**, a certificate from your own (internal)
+  authority works, as long as that authority's root is trusted by the computers, as
+  roots you install by policy or device management are. The agent checks the
+  gateway's certificate against the public authorities and the computer's own trusted
+  roots, on Windows and Mac. Desktop **3.0.0** checks the public authorities only, so
+  with 3.0.0 the certificate must chain to a public authority. A name under a public
+  domain you own can still resolve only inside your network.
+- **Devices use the name, not an address.** Set the gateway address to
+  `https://<name>:443` with the name in the certificate. Behind an OpenShift
+  passthrough Route this is required: the router picks the Route by the name the device
+  sends when TLS starts, and a connection to a bare address sends none.
 - This applies to whatever certificate the laptops see: the gateway's own, or your load
   balancer's.
 
