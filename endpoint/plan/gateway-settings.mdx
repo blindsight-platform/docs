@@ -42,7 +42,7 @@ Set these only if the gateway must leave your network through your own proxy.
 | -------- | ------- | -------------- | ----------------- |
 | `GATEWAY_UPSTREAM_PROXY` | None (the gateway connects directly) | `http://host:port` or `http://user:password@host:port`. Plain `http://` only; an `https://` proxy address is refused. No path. | When the gateway may not reach the internet directly. |
 | `GATEWAY_UPSTREAM_PROXY_FILE` | None | The path of a file whose first line is the proxy address in the same form | Instead of `GATEWAY_UPSTREAM_PROXY`, when the address holds a password and you want it in a mounted secret. Set one of the two, not both. |
-| `GATEWAY_UPSTREAM_AUTH` | `basic` when `GATEWAY_UPSTREAM_PROXY` holds a user name, else `none` | `none`, `basic` or `ntlm` | When your proxy wants the gateway to sign in. The gateway never picks the method from what your proxy offers. |
+| `GATEWAY_UPSTREAM_AUTH` | `basic` when an account is set (a user name in `GATEWAY_UPSTREAM_PROXY`, or `GATEWAY_UPSTREAM_USER`, or `GATEWAY_UPSTREAM_PASSWORD_FILE`), else `none`. For a Windows proxy, set `ntlm` yourself | `none`, `basic` or `ntlm` | When your proxy wants the gateway to sign in. The gateway never picks the method from what your proxy offers. |
 | `GATEWAY_UPSTREAM_USER` | None | The account. For `ntlm`: `DOMAIN\user` or `user@domain`. For `basic`: the user name, no colon | With `ntlm`, or with `basic` when the password is in a file. |
 | `GATEWAY_UPSTREAM_PASSWORD_FILE` | None | The path of a file whose first line is the password. Other users must not be able to read it (`chmod 600`, or `640`/`440` for the gateway's group) | With `ntlm` (required), or with `basic` instead of a password in the proxy address. |
 | `GATEWAY_UPSTREAM_WORKSTATION` | Empty | 1 to 64 letters, digits, dots, dashes or underscores | Optional, `ntlm` only: the computer name your proxy and directory record for the sign-in. |
@@ -79,6 +79,38 @@ How it works:
   GATEWAY_UPSTREAM_USER=CORP\svc-blindsight
   GATEWAY_UPSTREAM_PASSWORD_FILE=/run/secrets/upstream-password
   ```
+
+  **Set `GATEWAY_UPSTREAM_AUTH=ntlm` explicitly.** If you set only the account and
+  the password file, the gateway signs in with Basic, and a Windows proxy usually
+  refuses that with `407` even when it offers NTLM. Write the account with its
+  domain: `user@your.ad.domain` (the account's user logon name in Active
+  Directory) or `DOMAIN\user`. The `DOMAIN\user` form uses the pre-Windows 2000
+  logon name, which is at most 20 characters, so for a longer account name use the
+  `user@domain` form.
+
+  On OpenShift, put the three settings in the gateway's ConfigMap and the password
+  in a Secret mounted as a file:
+
+  ```yaml
+  # ConfigMap (data)
+  GATEWAY_UPSTREAM_PROXY: "http://proxy.example.internal:8080"
+  GATEWAY_UPSTREAM_AUTH: "ntlm"
+  GATEWAY_UPSTREAM_USER: "svc-blindsight@corp.example"
+  GATEWAY_UPSTREAM_PASSWORD_FILE: "/run/secrets/upstream/password"
+  ---
+  # Deployment, gateway container
+  volumeMounts:
+    - {name: upstream-password, mountPath: /run/secrets/upstream, readOnly: true}
+  # Deployment, pod spec
+  volumes:
+    - name: upstream-password
+      secret: {secretName: blindsight-gateway-upstream, defaultMode: 0440}
+  ```
+
+  Create the Secret with
+  `oc create secret generic blindsight-gateway-upstream --from-file=password=./password.txt`,
+  then restart the gateway (`oc rollout restart deployment/<name>`). A restart
+  tries the sign-in again at once.
 
   Mount the password file read-only, readable by the gateway only (the image runs
   as user 10001; on OpenShift any user in group 0, so use mode `0440`). The
