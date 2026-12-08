@@ -74,6 +74,7 @@
                       "endpoint/plan/gateway-podman",
                       "endpoint/plan/gateway-docker",
                       "endpoint/plan/gateway-openshift",
+                      "endpoint/plan/gateway-tls",
                       "endpoint/plan/gateway-settings",
                       "endpoint/plan/gateway-devices",
                       "endpoint/plan/gateway-operate"

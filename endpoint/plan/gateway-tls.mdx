@@ -1,0 +1,96 @@
+---
+title: "TLS on port 443"
+description: "Run the egress gateway where your network admits only TLS on 443, or behind an OpenShift Route."
+---
+
+By default devices speak plain HTTP CONNECT to the gateway. The only clear text is the
+CONNECT line naming the Blindsight host; everything after it is the agent's own TLS
+session. If your policy admits nothing but TLS on port 443, or the gateway must sit
+behind an OpenShift Route, choose who ends the TLS session devices open.
+
+| Who ends TLS | Gateway settings | Devices use |
+|---|---|---|
+| The gateway, which holds the certificate | `GATEWAY_TLS_CERT_FILE`, `GATEWAY_TLS_KEY_FILE`, `GATEWAY_PUBLIC_NAME`, `GATEWAY_PUBLIC_PORT=443` | `https://<name>:443` |
+| Your load balancer, at TCP level, forwarding the decrypted stream as TCP | `GATEWAY_PUBLIC_SCHEME=https`, `GATEWAY_PUBLIC_NAME`, `GATEWAY_PUBLIC_PORT=443` | `https://<name>:443` |
+
+Inside the TLS session the protocol and the checks are the same as a plain gateway. The
+gateway reports its scheme to the console, so **Install kits** offers
+`https://<name>:443` by itself. The console's **Egress gateway** page asks how devices
+connect and writes the settings and commands for your choice.
+
+## Certificate requirements
+
+- PEM, issued for the name devices use (in the subject alternative names), with the
+  intermediate certificates after it in the same file.
+- The key in PEM, not encrypted. The mounted Secret or file protects it; an encrypted
+  key stops the start with a message naming the setting.
+- **Which authority:** with desktop **3.1.0**, a certificate from your own (internal)
+  authority works, as long as that authority's root is trusted by the computers, as
+  roots you install by policy or device management are. The agent checks the
+  gateway's certificate against the public authorities and the computer's own trusted
+  roots, on Windows and Mac. Desktop **3.0.0** checks the public authorities only, so
+  with 3.0.0 the certificate must chain to a public authority. A name under a public
+  domain you own can still resolve only inside your network.
+- **Devices use the name, not an address.** Set the gateway address to
+  `https://<name>:443` with the name in the certificate. Behind an OpenShift
+  passthrough Route this is required: the router picks the Route by the name the device
+  sends when TLS starts, and a connection to a bare address sends none.
+- This applies to whatever certificate the laptops see: the gateway's own, or your load
+  balancer's.
+
+## Renewal
+
+Replace the files, or the Secret on OpenShift. The gateway checks them every minute
+(`GATEWAY_TLS_RELOAD_SECONDS`) and on `SIGHUP`. New connections get the new
+certificate; open tunnels keep running. A pair that does not load is refused and the
+old one stays in use. The health page and the console show the expiry and warn under
+14 days. The key is never logged or reported.
+
+## On OpenShift
+
+The package has `openshift/gateway-tls.yaml`, the usual manifest with the certificate
+mounted from the Secret `gateway-tls`:
+
+```bash
+oc create secret tls gateway-tls --cert=tls.crt --key=tls.key -n blindsight-gateway
+oc apply -f openshift/gateway-tls.yaml
+```
+
+Then add one way in:
+
+- **Passthrough Route** (`openshift/expose-route-passthrough.yaml`). The router reads
+  the name in the TLS handshake, picks the Route, and passes the session to a gateway
+  pod untouched. The Route host is the name devices use. This needs the gateway's own
+  TLS: a plain CONNECT carries no name to route by, and edge or reencrypt Routes expect
+  HTTP inside.
+- **Your load balancer to a NodePort** (`openshift/expose-nodeport.yaml`). A virtual
+  address on TCP 443 sends to the workers on a pinned node port. Use a TCP health
+  check, no HTTP profile or inspection, no PROXY protocol, and an idle timeout of 15
+  minutes or more. No Route. This works with the gateway's own TLS, with TLS ended by the
+  load balancer, or plain.
+
+## With Podman or Docker
+
+Mount the folder with `tls.crt` and `tls.key` read only at `/etc/blindsight-gateway/tls`.
+On RHEL with SELinux enforcing, the mount needs the `z` option, or the gateway stops at
+start with `Permission denied`:
+
+- **Podman:** `Volume=<folder>:/etc/blindsight-gateway/tls:ro,z` and
+  `UserNS=keep-id:uid=10001,gid=10001` in the quadlet (both are commented in the
+  package's `blindsight-gateway.container`). Keep the files owned by the service user,
+  the key at mode 600.
+- **Docker:** `-v <folder>:/etc/blindsight-gateway/tls:ro,z`, the files owned by the
+  image's user (`sudo chown -R 10001:10001 <folder>`).
+- **OpenShift:** the Secret mount needs neither; the security context's group owns the
+  mounted files.
+
+## Behind a load balancer or router
+
+The gateway then sees the load balancer's or router's addresses, not the laptops'.
+Add those addresses to `GATEWAY_CLIENT_CIDRS` and set `GATEWAY_MAX_PER_CLIENT=2000`,
+or the laptops share the default limit of 64 tunnels per address.
+
+## Next
+
+[Point devices at the gateway](/endpoint/plan/gateway-devices) with the `https://`
+address.
