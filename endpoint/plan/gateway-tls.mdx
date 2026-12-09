@@ -90,6 +90,20 @@ The gateway then sees the load balancer's or router's addresses, not the laptops
 Add those addresses to `GATEWAY_CLIENT_CIDRS` and set `GATEWAY_MAX_PER_CLIENT=2000`,
 or the laptops share the default limit of 64 tunnels per address.
 
+With a passthrough Route, which addresses the gateway sees depends on how your
+OpenShift router runs:
+
+- **Router on host networking** (common on premises): the worker nodes' addresses.
+  Add the nodes' network.
+- **Router as normal pods** (common on cloud clusters, ROSA included): the router pods'
+  addresses, in the cluster's pod network. Find it with
+  `oc get network.config cluster -o jsonpath='{.status.clusterNetwork[*].cidr}'`
+  (often `10.128.0.0/14`) and add it.
+
+If you are not sure, check the gateway log for `client_not_allowed`: its `client` field
+is the address the gateway sees. The default `GATEWAY_CLIENT_CIDRS` (all private
+ranges) already covers both cases.
+
 ## Next
 
 [Point devices at the gateway](/endpoint/plan/gateway-devices) with the `https://`
