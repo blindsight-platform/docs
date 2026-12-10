@@ -167,7 +167,9 @@ still uninstalls cleanly rather than failing halfway.
 ## Uninstall on macOS
 
 Every macOS disk image carries `Uninstall Blindsight.command`. It is
-the supported way to remove the agent.
+the supported way to remove the agent. It is also the first step to go
+back to an older version: an older package installed over a newer one
+leaves the newer background service in place.
 
 <Steps>
   <Step title="Run the uninstaller">

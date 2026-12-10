@@ -328,6 +328,16 @@ especially when an MDM pushes them to a whole group at once.
   open return it although the install is complete. Windows reports a restart as
   pending, and nothing is forced.
 
+### Going back to an older version
+
+- **Windows:** the MSI refuses a downgrade with `1603`. Uninstall first, then
+  install the older version.
+- **Mac:** an older package installs over a newer one without an error, but the
+  newer background service stays in place, so the Mac does not run the older
+  version. Run the uninstaller first (see
+  [Uninstall on macOS](/endpoint/uninstall#uninstall-on-macos)), then install the
+  older package.
+
 ## Where the agent has been walked
 
 | Walked | Not walked |
