@@ -20,8 +20,13 @@ connect and writes the settings and commands for your choice.
 
 ## Certificate requirements
 
-- PEM, issued for the name devices use (in the subject alternative names), with the
-  intermediate certificates after it in the same file.
+- PEM, issued for the name devices use (in the subject alternative names). `tls.crt`
+  holds the gateway's certificate first, then **every intermediate certificate**, in
+  order: the full chain. The root is optional; add it when the root signs the
+  gateway's certificate directly. Without the intermediates a device fails with
+  "unable to get local issuer certificate". From gateway 1.2.2 the gateway logs
+  `tls_chain_incomplete` at start, and the console shows **Certificate chain
+  incomplete**, when the file lacks the certificate that issued its own.
 - The key in PEM, not encrypted. The mounted Secret or file protects it; an encrypted
   key stops the start with a message naming the setting.
 - **Which authority:** with desktop **3.1.0**, a certificate from your own (internal)
@@ -45,8 +50,8 @@ connect and writes the settings and commands for your choice.
 ## Trust your own authority on the devices
 
 With a certificate from your own authority, each device must trust that authority's
-root before it is pointed at the gateway. Install the root first, then set the
-gateway address.
+root before it is pointed at the gateway. Install the root first, before the agent is
+installed, then set the gateway address.
 
 - **Windows:** put the root in the computer's **Trusted Root Certification
   Authorities** store, with Group Policy or your MDM, as you do for your other
@@ -58,6 +63,17 @@ gateway address.
   Trust**. macOS asks for an administrator's password to save each change. The
   one-step `sudo security add-trusted-cert` command does not show that approval, so
   it fails with a permission error; use Keychain Access instead.
+
+### Check what the gateway serves
+
+From a computer on the devices' network:
+
+```bash
+openssl s_client -connect <host>:443 -servername <host> -showcerts
+```
+
+The output must list the gateway's certificate and each intermediate. On a computer
+that trusts your root it ends with `Verify return code: 0 (ok)`.
 
 ## Renewal
 
