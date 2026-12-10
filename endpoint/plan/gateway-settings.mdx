@@ -112,7 +112,8 @@ How it works:
   Create the Secret with
   `oc create secret generic blindsight-gateway-upstream --from-file=password=./password.txt`,
   then restart the gateway (`oc rollout restart deployment/<name>`). A restart
-  tries the sign-in again at once.
+  tries the sign-in again at once, so each restart sends one more sign-in to your
+  directory. Do not restart in a loop while the password is wrong.
 
   Mount the password file read-only, readable by the gateway only (the image runs
   as user 10001; on OpenShift any user in group 0, so use mode `0440`). The
@@ -123,22 +124,28 @@ How it works:
   reported as `upstream_auth_unsupported`, and the gateway sends it no
   credentials. Use NTLM if your proxy also offers it, the address exception, or let
   the gateway reach the internet through your firewall directly.
-- **A refused sign-in is not retried in a loop.** After your proxy refuses the
-  gateway's credentials, the gateway sends none for five minutes
+- **A refused sign-in is not retried in a loop.** A refusal comes from a wrong
+  user name or password, or from an account that is disabled or locked. After your
+  proxy refuses the gateway's credentials, the gateway sends none for five minutes
   (`GATEWAY_UPSTREAM_AUTH_BACKOFF_SECONDS`), then tries once. Until a sign-in has
   worked, only one attempt is made at a time. A wrong password therefore counts at
-  most about once every five minutes against your directory's lock-out policy.
-  Meanwhile tunnels fail at once and the laptop gets HTTP `502`.
+  most about once every five minutes against your directory's lock-out policy, as
+  long as the gateway is not restarted: a restart tries again at once. Meanwhile
+  tunnels fail at once and the laptop gets HTTP `502`.
 - Your proxy must not inspect TLS for the two Blindsight hosts.
 - The gateway checks every 30 seconds that it can open a TCP connection to your
   proxy. While it cannot, `/healthz` answers `503` with `upstream_unreachable`.
+  The check opens the connection and closes it without a request, so your proxy
+  may log a line for it every 30 seconds, for example
+  `error:transaction-end-before-headers` in squid's access log. These lines are
+  harmless.
 - If your proxy answers `407` (sign-in required) and no sign-in is set, each
   tunnel fails with `upstream_407` in the log and the laptop gets HTTP `502`. With
   a sign-in set, the reasons are:
 
   | Reason | Meaning |
   | ------ | ------- |
-  | `upstream_auth_failed` | Your proxy refused the gateway's credentials. Check the account and the password file. |
+  | `upstream_auth_failed` | Your proxy refused the gateway's credentials: a wrong user name or password, or the account is disabled or locked. Check the account and the password file. |
   | `upstream_auth_unsupported` | Your proxy asks for a method the gateway does not use (for example Kerberos only), or closes the connection during an NTLM sign-in. |
   | `upstream_auth_unavailable` | The gateway could not prepare its sign-in (for example NTLM on a host in FIPS mode). |
 
@@ -269,5 +276,5 @@ lists the port, the admin port, the allowed hosts, the proxy (without credential
 and whether a token is set:
 
 ```json
-{"time":"2026-12-04T09:00:00.000Z","event":"started","version":"1.0.0","profile":"production","port":3128,"admin_port":9090,"hosts":["platform.blindsight.io","downloads.blindsight.io"],"upstream":null,"registered":true,"inbound_basic":false,"allow_private_targets":false}
+{"time":"2026-12-04T09:00:00.000Z","event":"started","version":"1.2.1","profile":"production","port":3128,"admin_port":9090,"hosts":["platform.blindsight.io","downloads.blindsight.io"],"upstream":null,"registered":true,"inbound_basic":false,"allow_private_targets":false}
 ```

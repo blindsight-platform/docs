@@ -29,7 +29,7 @@ gateway's name.
     Expected, on one line:
 
     ```json
-    {"status":"ok","reasons":[],"version":"1.0.0","uptime_seconds":312,"upstream":{"configured":false,"reachable":null},"platform":{"registered":true,"reachable":true},"tunnels_open":0}
+    {"status":"ok","reasons":[],"version":"1.2.1","uptime_seconds":312,"upstream":{"configured":false,"reachable":null},"platform":{"registered":true,"reachable":true},"tunnels_open":0}
     ```
 
     - `403 Forbidden`: your address is not in `GATEWAY_ADMIN_CIDRS`. A request from
@@ -328,7 +328,7 @@ rise in `gateway_failures_total`, or a rise in
 U systemctl --user stop blindsight-gateway.service
 sudo rm /home/blindsight-gw/.config/containers/systemd/blindsight-gateway.container
 U systemctl --user daemon-reload
-U podman rmi localhost/blindsight-gateway:1.0.0 localhost/blindsight-gateway:dev
+U podman rmi localhost/blindsight-gateway:1.2.1 localhost/blindsight-gateway:dev
 sudo loginctl disable-linger blindsight-gw
 sudo userdel -r blindsight-gw      # removes the home folder, gateway.env with it
 ```
@@ -337,7 +337,7 @@ sudo userdel -r blindsight-gw      # removes the home folder, gateway.env with i
 
 ```bash
 cd /opt/blindsight-gateway && sudo docker compose down      # or: sudo docker rm -f blindsight-gateway
-sudo docker image rm blindsight-gateway:1.0.0 blindsight-gateway:dev
+sudo docker image rm blindsight-gateway:1.2.1 blindsight-gateway:dev
 sudo rm -r /opt/blindsight-gateway
 ```
 
@@ -357,7 +357,8 @@ console.
 | The Podman service fails with `status=127` and no log | `Network=pasta` without the `passt` package | `sudo dnf install -y passt`, then start the service again. Or use `Network=slirp4netns:port_handler=slirp4netns` or `Network=host`. |
 | `Failed to connect to bus: No medium found` | `systemctl --user` run through `sudo -iu blindsight-gw` or `su - blindsight-gw` | Use the `U` helper or `sudo machinectl shell blindsight-gw@`. See [Podman on RHEL 9](/endpoint/plan/gateway-podman). |
 | `Unit blindsight-gateway.service could not be found` or `no container with name or ID "blindsight-gateway"` | The command ran as you, not as `blindsight-gw` | Run it with the `U` helper. |
-| The service starts but cannot find `localhost/blindsight-gateway:1.0.0` | The image was loaded by another user, so it is in another image store | `U podman load -i /home/blindsight-gw/blindsight-gateway-1.0.0.tar.gz` |
+| The service starts but cannot find `localhost/blindsight-gateway:1.2.1` | The image was loaded by another user, so it is in another image store, or Podman named it `docker.io/library/blindsight-gateway:1.2.1` | `U podman load -i /home/blindsight-gw/blindsight-gateway-1.2.1.tar.gz`. If `U podman images` lists it as `docker.io/library/...`, run `U podman tag docker.io/library/blindsight-gateway:1.2.1 localhost/blindsight-gateway:1.2.1`. |
+| `upstream_auth_failed` keeps coming back after restarts | A wrong NTLM or Basic password. Each gateway restart tries the sign-in again at once | Do not restart the gateway in a loop while the password is wrong: each restart sends one more sign-in to your directory and counts against its lock-out policy. Fix the password file first, then restart once. |
 | The gateway comes back seconds after `podman stop` | `Restart=always` in the unit | Stop it with `U systemctl --user stop blindsight-gateway.service`. |
 | The Podman service fails with exit code 125 on Podman 4.4 | `EnvironmentFile=` uses `%h`, which Podman 4.4 does not expand | Write the absolute path, as in the supplied unit. |
 | A `podman` command run through `sudo -u` stops at once | Your working directory (for example your own home) is one the service user cannot read | Use the `U` helper, which runs `cd /` first. |

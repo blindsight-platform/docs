@@ -75,21 +75,21 @@ able to resolve it.
 
     | File | Link |
     |---|---|
-    | Package (about 91 MB, the main download) | [blindsight-gateway-1.0.0-package.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz) |
-    | Checksum of the package | [blindsight-gateway-1.0.0-package.tar.gz.sha256](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256) |
-    | The image alone | [blindsight-gateway-1.0.0.tar.gz](https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0.tar.gz) |
-    | Signed checksum list | [SHA256SUMS](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS), [SHA256SUMS.sig](https://downloads.blindsight.io/gateway/1.0.0/SHA256SUMS.sig) |
-    | Signing key | [blindsight-delivery.pub](https://downloads.blindsight.io/gateway/1.0.0/blindsight-delivery.pub) |
+    | Package (about 91 MB, the main download) | [blindsight-gateway-1.2.1-package.tar.gz](https://downloads.blindsight.io/gateway/1.2.1/blindsight-gateway-1.2.1-package.tar.gz) |
+    | Checksum of the package | [blindsight-gateway-1.2.1-package.tar.gz.sha256](https://downloads.blindsight.io/gateway/1.2.1/blindsight-gateway-1.2.1-package.tar.gz.sha256) |
+    | The image alone | [blindsight-gateway-1.2.1.tar.gz](https://downloads.blindsight.io/gateway/1.2.1/blindsight-gateway-1.2.1.tar.gz) |
+    | Signed checksum list | [SHA256SUMS](https://downloads.blindsight.io/gateway/1.2.1/SHA256SUMS), [SHA256SUMS.sig](https://downloads.blindsight.io/gateway/1.2.1/SHA256SUMS.sig) |
+    | Signing key | [blindsight-delivery.pub](https://downloads.blindsight.io/gateway/1.2.1/blindsight-delivery.pub) |
 
     The **Egress gateway** page in the console shows the same links and the
     fingerprint of the signing key. If the gateway host has no internet access,
     download on another machine and copy the file across.
 
     ```bash
-    curl -fLO https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz
-    curl -fLO https://downloads.blindsight.io/gateway/1.0.0/blindsight-gateway-1.0.0-package.tar.gz.sha256
-    sha256sum -c blindsight-gateway-1.0.0-package.tar.gz.sha256    # expect: blindsight-gateway-1.0.0-package.tar.gz: OK
-    tar -xzf blindsight-gateway-1.0.0-package.tar.gz && cd blindsight-gateway-1.0.0
+    curl -fLO https://downloads.blindsight.io/gateway/1.2.1/blindsight-gateway-1.2.1-package.tar.gz
+    curl -fLO https://downloads.blindsight.io/gateway/1.2.1/blindsight-gateway-1.2.1-package.tar.gz.sha256
+    sha256sum -c blindsight-gateway-1.2.1-package.tar.gz.sha256    # expect: blindsight-gateway-1.2.1-package.tar.gz: OK
+    tar -xzf blindsight-gateway-1.2.1-package.tar.gz && cd blindsight-gateway-1.2.1
     ```
 
     The `.sha256` check only catches a broken download. The signed check in the next
@@ -99,11 +99,12 @@ able to resolve it.
 
     | File | What it is |
     | ---- | ---------- |
-    | `blindsight-gateway-1.0.0.tar.gz`, `blindsight-gateway-1.0.0.tar` | The image, gzipped (45 MB) and plain (130 MB). `podman load` and `docker load` read either. |
+    | `blindsight-gateway-1.2.1.tar.gz`, `blindsight-gateway-1.2.1.tar` | The image, gzipped (45 MB) and plain (130 MB). `podman load` and `docker load` read either. |
     | `README.md` | The delivery guide |
     | `podman/blindsight-gateway.container`, `podman/gateway.env`, `podman/user-delegate-cpu.conf` | Quadlet unit, settings file, and an optional CPU delegation file |
     | `docker/compose.yaml`, `docker/gateway.env` | Compose file and settings file |
     | `openshift/gateway.yaml` | ConfigMap, Secret, Deployment, Services, PodDisruptionBudget and NetworkPolicy |
+    | `openshift/gateway-tls.yaml`, `openshift/expose-route-passthrough.yaml`, `openshift/expose-nodeport.yaml` | The same with TLS on the gateway, and two ways in for it. See [TLS on port 443](/endpoint/plan/gateway-tls). |
     | `SHA256SUMS`, `SHA256SUMS.sig`, `blindsight-delivery.pub` | The checksums of every file, their signature, and the key that checks it |
     | `signing/` | The scripts Blindsight used to sign. You do not run them. |
   </Step>

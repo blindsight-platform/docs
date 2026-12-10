@@ -76,7 +76,7 @@ Podman 4.4 does not expand `%h` in that line, so the path must be written out.
     sudo -u blindsight-gw mkdir -p /home/blindsight-gw/.config/containers/systemd
     sudo install -o blindsight-gw -g blindsight-gw -m 600 /path/to/gateway.env /home/blindsight-gw/blindsight-gateway/gateway.env
     sudo install -o blindsight-gw -g blindsight-gw -m 644 podman/blindsight-gateway.container /home/blindsight-gw/.config/containers/systemd/
-    sudo install -o blindsight-gw -g blindsight-gw -m 644 blindsight-gateway-1.0.0.tar.gz /home/blindsight-gw/
+    sudo install -o blindsight-gw -g blindsight-gw -m 644 blindsight-gateway-1.2.1.tar.gz /home/blindsight-gw/
     sudo ls -l /home/blindsight-gw/blindsight-gateway/gateway.env   # expect: -rw------- blindsight-gw blindsight-gw
     ```
 
@@ -112,17 +112,26 @@ Podman 4.4 does not expand `%h` in that line, so the path must be written out.
 
     ```bash
     U() { (cd / && sudo -u blindsight-gw env XDG_RUNTIME_DIR=/run/user/$(id -u blindsight-gw) HOME=/home/blindsight-gw "$@"); }
-    U podman load -i /home/blindsight-gw/blindsight-gateway-1.0.0.tar.gz
+    U podman load -i /home/blindsight-gw/blindsight-gateway-1.2.1.tar.gz
     U systemctl --user daemon-reload
     U systemctl --user start blindsight-gateway.service
     ```
 
-    Expected: `podman load` prints `Loaded image: localhost/blindsight-gateway:1.0.0`
+    Expected: `podman load` prints `Loaded image: localhost/blindsight-gateway:1.2.1`
     (and the same image again as `:dev`). The start command prints nothing.
+
+    Some Podman versions, for example Podman 4.9 on Ubuntu, print
+    `Loaded image: docker.io/library/blindsight-gateway:1.2.1` instead. The unit
+    looks for `localhost/blindsight-gateway:1.2.1`, so tag the image with that name
+    before you start the service:
+
+    ```bash
+    U podman tag docker.io/library/blindsight-gateway:1.2.1 localhost/blindsight-gateway:1.2.1
+    ```
 
     The image must be loaded **as `blindsight-gw`**, as above. An image loaded by you or
     by root sits in another image store, and the service then cannot find
-    `localhost/blindsight-gateway:1.0.0`. Check with `U podman images`.
+    `localhost/blindsight-gateway:1.2.1`. Check with `U podman images`.
 
     You do not need `systemctl enable`: the unit is wanted by `default.target`, so
     it starts at boot.

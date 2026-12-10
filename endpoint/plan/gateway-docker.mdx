@@ -32,12 +32,12 @@ Compose plugin, so use `docker run` there.
 
   <Step title="Load the image and start it">
     ```bash
-    sudo docker load -i blindsight-gateway-1.0.0.tar.gz
+    sudo docker load -i blindsight-gateway-1.2.1.tar.gz
     sudo systemctl enable --now docker      # Docker must start at boot to bring the gateway back
     cd /opt/blindsight-gateway && sudo docker compose up -d
     ```
 
-    Expected: `docker load` prints `Loaded image: blindsight-gateway:1.0.0` (and
+    Expected: `docker load` prints `Loaded image: blindsight-gateway:1.2.1` (and
     `blindsight-gateway:dev`, the same image; remove that tag with
     `sudo docker image rm blindsight-gateway:dev` if you do not want it).
 
@@ -50,7 +50,7 @@ Compose plugin, so use `docker run` there.
       --read-only --cap-drop ALL --security-opt no-new-privileges:true \
       --stop-timeout 35 --memory 256m --memory-swap 256m --cpus 0.25 \
       --log-driver json-file --log-opt max-size=20m --log-opt max-file=5 \
-      blindsight-gateway:1.0.0
+      blindsight-gateway:1.2.1
     ```
   </Step>
 

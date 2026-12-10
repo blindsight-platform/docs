@@ -18,11 +18,11 @@ pods on different nodes, with a disruption budget and a network policy.
 
     ```bash
     oc new-project blindsight-gateway
-    podman load -i blindsight-gateway-1.0.0.tar.gz
+    podman load -i blindsight-gateway-1.2.1.tar.gz
     REG=$(oc get route default-route -n openshift-image-registry -o jsonpath='{.spec.host}')   # or your own registry
     podman login -u "$(oc whoami)" -p "$(oc whoami -t)" "$REG"
-    podman tag localhost/blindsight-gateway:1.0.0 "$REG/blindsight-gateway/blindsight-gateway:1.0.0"
-    podman push "$REG/blindsight-gateway/blindsight-gateway:1.0.0"
+    podman tag localhost/blindsight-gateway:1.2.1 "$REG/blindsight-gateway/blindsight-gateway:1.2.1"
+    podman push "$REG/blindsight-gateway/blindsight-gateway:1.2.1"
     ```
 
     `oc get route default-route` returns nothing until a cluster administrator
@@ -34,7 +34,7 @@ pods on different nodes, with a disruption budget and a network policy.
 
     After that a project admin can push. `skopeo` does the same as a normal project
     user:
-    `skopeo copy docker-archive:blindsight-gateway-1.0.0.tar docker://$REG/blindsight-gateway/blindsight-gateway:1.0.0`.
+    `skopeo copy docker-archive:blindsight-gateway-1.2.1.tar docker://$REG/blindsight-gateway/blindsight-gateway:1.2.1`.
     If you use your own registry, change the `image:` line in the manifest. Pin the
     tag; never use `:latest`.
   </Step>
