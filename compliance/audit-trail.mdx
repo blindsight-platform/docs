@@ -119,10 +119,46 @@ Managing applications and parameter schemas needs `compliance.manage`.
 
 | Route                                  | What it does                                                     |
 | -------------------------------------- | ------------------------------------------------------------------ |
-| `GET /api/audit-trail/export`          | CSV or JSON, honouring every filter `/records` honours.            |
+| `GET /api/audit-trail/export`          | CSV or JSON, honouring every filter `/records` honours. `format=bundle` gives the signed evidence bundle below. |
+| `GET /api/audit-trail/checkpoints`     | Every signed checkpoint, with your workspace's own proof in each.  |
+| `GET /api/audit-trail/public-keys`     | The keys that sign checkpoints and bundles. Needs no sign-in.      |
 | `POST /api/audit-trail/ingest`         | Accept external audit events into the unified timeline.            |
 | `GET /api/audit-trail/import/preview`  | Dry-run a CSV import before committing it.                         |
 | `POST /api/audit-trail/import`         | Commit the import.                                                 |
+
+Exports need `compliance.export`.
+
+### Signed evidence bundle
+
+**Export → Signed evidence bundle** in the console, or `format=bundle` on the
+export route, downloads one JSON file for an auditor. It holds:
+
+- your workspace's records, each with the hash it was written with;
+- the two signed checkpoints before and after them, each with your workspace's
+  own proof against the signed root;
+- a manifest that says what the file covers, signed by Blindsight.
+
+An auditor checks it offline, with no access to Blindsight. They fetch the public
+keys once (`GET /api/audit-trail/public-keys`, no sign-in), then check each
+record's hash, the manifest's signature and the checkpoints' signatures, and that
+the records add up to what each checkpoint signed for your workspace. A dropped,
+reordered or edited record, or one copied in from another workspace, fails the
+check. Blindsight has a script that does all of this; ask for it.
+
+- **Filters.** Any filter you set makes a smaller bundle, and its signed manifest
+  says it is not complete. Only an unfiltered bundle proves that no record is
+  missing.
+- **A long history.** Over the export limit, the export is refused and asks for a
+  shorter period. Start the bundle after a checkpoint instead
+  (`since_checkpoint=<checkpoint uuid>` from `/checkpoints`): it still proves that
+  every record since then is there, in order.
+- **People.** In a workspace that does not name people, the bundle shows the same
+  codes as the console, and the proof still holds. A filter by person is refused
+  there.
+
+To hand an auditor one framework and one period with the report and the evidence
+behind each control, use the [auditor pack](/compliance/frameworks#auditor-pack-and-shared-links)
+instead. Its `chain.json` holds the audit chain's last verification.
 
 For real-time delivery, configure the **audit webhook** and every
 record is pushed to your SIEM as it is written. See
