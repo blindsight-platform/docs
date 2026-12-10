@@ -41,7 +41,8 @@ connect and writes the settings and commands for your choice.
 ## Renewal
 
 Replace the files, or the Secret on OpenShift. The gateway checks them every minute
-(`GATEWAY_TLS_RELOAD_SECONDS`) and on `SIGHUP`. New connections get the new
+(`GATEWAY_TLS_RELOAD_SECONDS`) and on `SIGHUP`. On OpenShift the new Secret first
+reaches the pod, so the new certificate is served after about 60 to 70 seconds. New connections get the new
 certificate; open tunnels keep running. A pair that does not load is refused and the
 old one stays in use. The health page and the console show the expiry and warn under
 14 days. The key is never logged or reported.
@@ -101,8 +102,34 @@ OpenShift router runs:
   (often `10.128.0.0/14`) and add it.
 
 If you are not sure, check the gateway log for `client_not_allowed`: its `client` field
-is the address the gateway sees. The default `GATEWAY_CLIENT_CIDRS` (all private
-ranges) already covers both cases.
+is the address the gateway sees. Allow that address.
+
+A router or TLS terminator on the same Podman host reaches the gateway through
+Podman's network (`pasta`), not as `127.0.0.1`. The gateway sees it as the host's
+own private address, or as the gateway address of the host's network (for example
+`10.77.1.1`). Read the address from the first `client_not_allowed` line and allow
+that one.
+
+**Behind a router, `GATEWAY_CLIENT_CIDRS` cannot restrict laptops.** Every device
+arrives as a router address, so the gateway cannot tell one laptop from another, and
+all devices share the per-address limit. Restrict who may connect before the router:
+
+- on the passthrough Route, with the annotation
+  `haproxy.router.openshift.io/ip_whitelist`, set to your laptop and VPN ranges
+  (or your outgoing addresses), separated by spaces:
+
+  ```bash
+  oc annotate route gateway -n blindsight-gateway \
+    haproxy.router.openshift.io/ip_whitelist="10.20.0.0/16 10.30.0.0/16" --overwrite
+  ```
+
+  The router sees the device's real address when its load balancer keeps it, as the
+  default router on ROSA does;
+- or on the load balancer or firewall in front of the router.
+
+On ROSA the default router is an internet-facing load balancer. Without one of these,
+anyone on the internet can open a tunnel, which the gateway still limits to the two
+Blindsight hosts.
 
 ## Next
 

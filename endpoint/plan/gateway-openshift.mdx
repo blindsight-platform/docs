@@ -117,12 +117,43 @@ pods on different nodes, with a disruption budget and a network policy.
   own internal `LoadBalancer` Service on 9090 with `loadBalancerSourceRanges` set to
   the admin ranges.
 - **Settings are read at start.** After you change the ConfigMap or the Secret, run
-  `oc rollout restart deploy/gateway -n blindsight-gateway`.
-- **Expected log noise.** The liveness check connects to 3128 from the node's
-  management address, so each pod logs a refused `client_not_allowed` line from that
-  address every 20 seconds. The check still passes.
+  `oc rollout restart deploy/gateway -n blindsight-gateway`. `oc apply` alone
+  reports the Deployment unchanged, and the pods keep the old values.
+- **Expected log noise.** The liveness check opens a TCP connection to 3128 from the
+  node's management address and sends nothing. Each pod logs a line for it every
+  20 seconds, and the check still passes:
+  - `client_not_allowed`, when that address is outside `GATEWAY_CLIENT_CIDRS`;
+  - `tls_handshake_failed`, with the TLS manifest (`gateway-tls.yaml`) when that
+    address is inside `GATEWAY_CLIENT_CIDRS`, as it is behind a passthrough Route.
+    These also count in `gateway_tls_handshake_failures_total`, about 4,300 a day
+    per pod. It is the probe, not a device. Gateway 1.2.1 counts it this way;
+    the next gateway package (1.2.2) fixes it.
+- **A rollout cuts long tunnels.** The pods have 35 seconds to stop
+  (`terminationGracePeriodSeconds`). A tunnel still open then is cut. Short calls
+  do not notice; a long download, such as an installer or an update, fails once
+  and is retried. Roll out in quiet hours.
 - **Sizing.** The pods ask for 0.25 vCPU and 128 MB and are limited to 0.5 vCPU and
   256 MB.
+
+## Image signature policies
+
+The package proves where the image comes from: verify it with the signed checksum
+list ([Download and verify the package](/endpoint/plan/gateway-install#download-and-verify-the-package))
+before you load and push it.
+
+OpenShift's own image signature policies (`ClusterImagePolicy`, `ImagePolicy`) do
+nothing on **ROSA with hosted control planes**. The API accepts them, but they are
+not applied to the worker nodes, so an unsigned image or one signed with another
+key still runs. On such a cluster:
+
+- push only the image you verified, to a registry or project only your
+  administrators can write to;
+- pin the image by its digest in the manifest
+  (`image: <registry>/blindsight-gateway/blindsight-gateway@sha256:<digest>`),
+  not only by its tag. `podman push --digestfile <file>` writes the digest.
+
+A policy also acts only when an image is pulled. An image already on a node
+(`imagePullPolicy: IfNotPresent`) is not checked again.
 
 ## Next
 

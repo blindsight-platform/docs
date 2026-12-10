@@ -169,7 +169,10 @@ When a new version is published, the console's **Version** fact says the running
 is outdated. Download and [verify](/endpoint/plan/gateway-install#download-and-verify-the-package)
 the new package first. With two copies, upgrade one at a time and check that devices
 still report before you do the second. On stop, the gateway drains open tunnels for
-up to 25 seconds, and the agent retries.
+up to 25 seconds, and the agent retries. A tunnel still open after that is cut: on
+OpenShift, about 35 seconds after the rollout starts. Short calls do not notice; a
+long download, such as an installer or an update, fails once and is retried. Upgrade
+in quiet hours.
 
 **Podman:**
 
@@ -198,7 +201,9 @@ oc set image deploy/gateway gateway=image-registry.openshift-image-registry.svc:
 oc rollout status deploy/gateway -n blindsight-gateway
 ```
 
-The Deployment replaces one pod at a time.
+The Deployment replaces one pod at a time. After you edit the ConfigMap or a Secret,
+run `oc rollout restart deploy/gateway -n blindsight-gateway`: the pods read their
+settings only at start, and `oc apply` alone leaves them with the old values.
 
 **To go back,** set the previous tag the same way and restart. Keep the previous
 image loaded until the new one has run for a while.
@@ -371,6 +376,7 @@ console.
 | A firewall rule on 3128 or 9090 has no effect on Docker | Docker publishes ports ahead of ufw and firewalld | Rely on the gateway's CIDR lists, publish on one address, or add a `DOCKER-USER` rule with `--ctdir ORIGINAL`. |
 | `403 client_not_allowed` | The laptop's address is outside `GATEWAY_CLIENT_CIDRS`, or something hides it | Add the range. If every laptop has the same address, see the rows above. |
 | `client_not_allowed` every 20 seconds from one address on OpenShift | The liveness check, from the node's management address | Expected. Ignore it. |
+| `tls_handshake_failed` every 20 seconds per pod from one address on OpenShift, with `gateway-tls.yaml` | The liveness check opens TCP to the TLS port and sends nothing. Gateway 1.2.1 counts it as a failed handshake | Expected on 1.2.1. Ignore it; the next gateway package (1.2.2) fixes it. A device's failed handshake comes from a router or device address, not the node's management address. |
 | `403 not_allowed_host` | The laptop asked for a host that is not on the list | Check that your PAC sends only the Blindsight hosts to the gateway. For Macs, set `GATEWAY_ALLOW_CLOUDFLARE=1`. |
 | `403 not_443` | A port other than 443 | Only port 443 is relayed. |
 | `405 method_not_allowed` | A plain HTTP request instead of `CONNECT` | Something is using the gateway as a web proxy. Only the agent's HTTPS calls belong here. |
