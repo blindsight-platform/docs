@@ -47,15 +47,17 @@ Set these only if the gateway must leave your network through your own proxy.
 | `GATEWAY_UPSTREAM_PASSWORD_FILE` | None | The path of a file whose first line is the password. Other users must not be able to read it (`chmod 600`, or `640`/`440` for the gateway's group) | With `ntlm` (required), or with `basic` instead of a password in the proxy address. |
 | `GATEWAY_UPSTREAM_WORKSTATION` | Empty | 1 to 64 letters, digits, dots, dashes or underscores | Optional, `ntlm` only: the computer name your proxy and directory record for the sign-in. |
 | `GATEWAY_UPSTREAM_AUTH_BACKOFF_SECONDS` | `300` | 1 to 86400 | How long the gateway sends no credentials after a refused sign-in. |
+| `GATEWAY_UPSTREAM_CA_FILE` | None | The path of a PEM file with the certificate your TLS-inspecting proxy or firewall re-signs with. A file that cannot be read, or is not a PEM certificate, stops the start. | Gateway 1.2.2 or later. Only when your proxy inspects TLS and cannot exempt the Blindsight hosts. See below. |
 
 On your proxy, for the gateway's address:
 
 - **Exempt `platform.blindsight.io` and `downloads.blindsight.io` from proxy
   sign-in.** Or give the gateway a service account for Basic or NTLM sign-in, as below.
-- **Exempt the same two hosts from TLS inspection.** The gateway has no setting
-  to trust your inspection certificate. With inspection on and no exemption, the
-  gateway cannot reach Blindsight, so it cannot report: the console shows it as
-  **Not reporting** (see below).
+- **Exempt the same two hosts from TLS inspection.** With inspection on and no
+  exemption, the gateway cannot reach Blindsight, so it cannot report: the console
+  shows it as **Not reporting** (see below). If you cannot exempt them, gateway
+  1.2.2 or later can trust your inspection certificate for its own heartbeat with
+  `GATEWAY_UPSTREAM_CA_FILE`.
 
 How it works:
 
@@ -147,13 +149,26 @@ How it works:
   `gateway_upstream_auth_refusals_total`.
 - In every case of a `407`, the gateway cannot reach Blindsight either, so the
   console cannot hear from it: after about five
-  minutes it shows the gateway as **Not reporting**, with no reason. The reason is
+  minutes it shows the gateway as **Not reporting**, with no reason while it lasts. The reason is
   in the gateway's own log, as a `heartbeat_failed` line with `reason` set to
   `upstream_407` or one of the reasons above (see [Logs](/endpoint/plan/gateway-operate#logs)). Its `/healthz`
   stays `200` and lists `platform_unreachable`.
+- From gateway 1.2.2, `/healthz` also says why: `last_failure` has the kind
+  `proxy_sign_in`, when it started and how often, and `platform_problem` says it in
+  a sentence. Once the gateway gets through again it tells the console, and the
+  gateway's row reads "Was not reporting ...: its proxy asked for a sign-in". See
+  [What the console shows](/endpoint/plan/gateway-operate#what-the-console-shows).
 - A proxy that inspects TLS for the Blindsight hosts does the same, with the
-  `reason` `tls_failed`. The gateway has no setting to trust your inspection
-  certificate, so exempt the two hosts from inspection even if every laptop trusts it.
+  `reason` `tls_failed` and the kind `tls_inspection`. Exempt the two hosts from
+  inspection.
+- **If you cannot exempt them (gateway 1.2.2 or later),** set
+  `GATEWAY_UPSTREAM_CA_FILE` to a PEM file with the certificate your proxy
+  re-signs with. The gateway trusts it in addition to the public authorities, for
+  its own heartbeat to Blindsight only. It reads the file again at each heartbeat,
+  so a renewed file needs no restart. Laptop tunnels never use it: the gateway
+  relays them as they are, and each device checks Blindsight's certificate itself.
+  Macs do not accept a re-signed connection, so the exemption is still needed for
+  them.
 
 ## Allow-list
 
