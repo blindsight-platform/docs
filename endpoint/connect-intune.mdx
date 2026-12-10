@@ -413,6 +413,7 @@ which changes with every version.
 | `7002` | Failed | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId`, so the token was refused. Correct `WorkspaceId` on the machine, or deploy from that workspace. |
 | `7003` | Failed | The agent already on the machine could not apply the new token or workspace and kept the old one. Check them, then update the app again. |
 | `7004` | Failed | The device cannot get out to the platform: a firewall blocks it, a proxy refuses it or asks for a sign-in, it does not trust the certificate it is shown, or the gateway setting is wrong or names an IP address. `install.cmd` waits the whole 120 seconds, then exits `7004`. The agent stays installed, keeps trying and enrolls by itself once the network allows; Intune's next check then finds it installed. Desktop releases after 3.1.0 only: earlier agents exit `0` here. |
+| `7005` | Failed | No seat for this device: the token's device limit or the workspace's seat limit is reached. Free a seat or raise the limit, then let Intune retry. Desktop releases after 3.1.0 only: earlier agents exit `7001` for a full token and `0` for a seat limit. |
 
 Any other code is a failure, because Intune treats a code it has no rule for as one.
 The usual one is `1603`: a downgrade, a disk that is full, an uninstall that needs a
@@ -449,6 +450,7 @@ On managed machines, prepare these first. Each is covered on
 | Deploy access is not offered | Read access is not working yet, or your role lacks `endpoint.intune.deploy`. | Fix read access first, or ask an owner or admin. |
 | Deploy fails with return code `7001` | The enrollment token in the app was refused: expired, revoked or unknown. | Select **Update** with **Also issue a new enrollment token**. |
 | Deploy fails with return code `7004` | The device cannot get out to the platform (firewall, proxy, certificate or gateway setting). | Open the route out for the device. The agent enrolls by itself once it can. See [Firewalls, proxies and TLS inspection](/endpoint/fleet-rollout#firewalls-proxies-and-tls-inspection). |
+| Deploy fails with return code `7005` | No seat for this device: the token's device limit or the workspace's seat limit. | Free a seat (revoke a device you no longer use) or raise the limit. |
 | Agent installed but the device is not **protected** | A network or policy issue on the device, not Intune. | Read the reason on the device row and find it in [Device states](#device-states). |
 
 ### Device states
