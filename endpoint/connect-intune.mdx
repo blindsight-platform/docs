@@ -410,6 +410,9 @@ which changes with every version.
 | `1641` | Hard reboot | The installer started a restart. The command line uses `/norestart`, so this is rare. |
 | `1618` | Retry | Another installation was running. Intune tries again. |
 | `7001` | Failed | The platform refused the enrollment token (expired, revoked or unknown). `install.cmd` waits up to 120 seconds after the installer returns for the agent to say whether it enrolled, and exits `7001` in about 40 seconds when it was refused. Update with **Also issue a new enrollment token**. |
+| `7002` | Failed | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId`, so the token was refused. Correct `WorkspaceId` on the machine, or deploy from that workspace. |
+| `7003` | Failed | The agent already on the machine could not apply the new token or workspace and kept the old one. Check them, then update the app again. |
+| `7004` | Failed | The device cannot get out to the platform: a firewall blocks it, a proxy refuses it or asks for a sign-in, it does not trust the certificate it is shown, or the gateway setting is wrong or names an IP address. `install.cmd` waits the whole 120 seconds, then exits `7004`. The agent stays installed, keeps trying and enrolls by itself once the network allows; Intune's next check then finds it installed. Desktop releases after 3.1.0 only: earlier agents exit `0` here. |
 
 Any other code is a failure, because Intune treats a code it has no rule for as one.
 The usual one is `1603`: a downgrade, a disk that is full, an uninstall that needs a
@@ -445,6 +448,7 @@ On managed machines, prepare these first. Each is covered on
 | Devices missing or figures look low | Personal devices are left out by default, or a device filter excludes them. | Turn on **Include personal devices** or mark them corporate in Intune, check the filter, then start a sync. |
 | Deploy access is not offered | Read access is not working yet, or your role lacks `endpoint.intune.deploy`. | Fix read access first, or ask an owner or admin. |
 | Deploy fails with return code `7001` | The enrollment token in the app was refused: expired, revoked or unknown. | Select **Update** with **Also issue a new enrollment token**. |
+| Deploy fails with return code `7004` | The device cannot get out to the platform (firewall, proxy, certificate or gateway setting). | Open the route out for the device. The agent enrolls by itself once it can. See [Firewalls, proxies and TLS inspection](/endpoint/fleet-rollout#firewalls-proxies-and-tls-inspection). |
 | Agent installed but the device is not **protected** | A network or policy issue on the device, not Intune. | Read the reason on the device row and find it in [Device states](#device-states). |
 
 ### Device states
@@ -455,7 +459,7 @@ The **Intune** column on **Endpoint → Devices**:
 | ----- | ------------- | ---------- |
 | **Managed and installed** | Intune reports the Blindsight app installed. | Nothing. |
 | **Pending** | Intune is still installing. | Wait. To speed it up, sync the device from Intune. |
-| **Install failed** | Intune reports an error, with its code. The detail panel gives the meaning. | `7001`: select **Update** with **Also issue a new enrollment token**. `1618`: another install was running; Intune retries by itself. Other codes: check free disk space (2048 MB) and [Before you deploy](#before-you-deploy), then retry from the page. |
+| **Install failed** | Intune reports an error, with its code. The detail panel gives the meaning. | `7001`: select **Update** with **Also issue a new enrollment token**. `7004`: open the device's route out to the platform. `1618`: another install was running; Intune retries by itself. Other codes: check free disk space (2048 MB) and [Before you deploy](#before-you-deploy), then retry from the page. |
 | **Managed** | Intune manages the device but reports nothing for the app. | Check the device is in an assigned group, then wait for the next sync. |
 | **Not in Intune** | Intune lists no device with this Entra device ID or serial number. | Enroll the device in Intune, or start a sync if it enrolled recently. |
 

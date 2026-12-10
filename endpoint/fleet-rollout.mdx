@@ -222,6 +222,12 @@ command you copy already holds a token.
     This command was validated running as SYSTEM in a 32-bit process, which
     is how Intune runs it.
 
+    The kit's `README.txt` shows the same command with `<ENROLLMENT_TOKEN>` in
+    place of the token. That command does not work as copied: replace the
+    placeholder with a token first (the value after `ENROLL_TOKEN=` in the
+    kit's `install.bat`, or a new one from **Install kits**). Left as it is,
+    every device is refused with `token_not_accepted`.
+
     <Warning>
       The file name in the command must match the MSI inside your
       `.intunewin` package, letter for letter. Each release is named after
@@ -315,23 +321,27 @@ command you copy already holds a token.
     asks for 2 GB free, and you can add the same requirement.
   </Step>
 
-  <Step title="Add the refused-token return code (ready-made package)">
+  <Step title="Add the Blindsight return codes (ready-made package)">
     The ready-made package's `install.cmd` does not stop at the installer. After
     `msiexec` returns `0` it waits up to 120 seconds for the agent to say
-    whether it enrolled. If the platform refused the token because it is
-    expired, revoked or unknown, `install.cmd` exits with `7001`, in about 40
-    seconds. Add this return code in Intune:
+    whether it enrolled, and exits with its answer. Add these return codes in
+    Intune:
 
     | Return code | Type | Meaning |
     | ----------- | ---- | ------- |
-    | `7001` | Failed | Enrolment token refused: build a new package |
+    | `7001` | Failed | Enrolment token refused (expired, revoked or unknown): build a new package |
+    | `7002` | Failed | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId` |
+    | `7003` | Failed | The new token or workspace could not be applied to the existing install: build a new package |
+    | `7004` | Failed | The device cannot get out to the platform (firewall, proxy, certificate or gateway setting). It keeps trying and enrolls by itself once the network allows |
 
-    The checklist next to the download lists it. Without it the install would
-    read **Installed** on a device that never enrolled. An agent that is too old
+    The checklist next to the download lists them. Without them the install
+    would read **Installed** on a device that never enrolled. `7001` comes in
+    about 40 seconds: revoke the old token and build a new package. `7004` comes
+    after the full 120 seconds, from desktop releases after 3.1.0; earlier
+    agents exit `0` for a device that cannot get out. An agent that is too old
     to say, or one that has not decided in 120 seconds, leaves the result at
     `0` after the full wait, so the install takes up to two minutes longer
-    than the installer alone. The kit's `install.bat` does the same and exits `7001`.
-    Revoke the old token and build a new package.
+    than the installer alone. The kit's `install.bat` returns the same codes.
 
     A device that is already enrolled does not wait: the script sees that and
     exits `0` at once. Any other `msiexec` failure code (`1603`, `1618`,
@@ -351,8 +361,10 @@ command you copy already holds a token.
 If you prefer scripts to a bare MSI, package the whole kit folder with the
 MSI and set the setup file to `install.bat`. It is plain cmd, so it runs
 where PowerShell is locked down (AllSigned, constrained language mode). It
-carries the token and exits with `msiexec`'s own exit code, so Intune reads
-the result correctly. It names the MSI file the kit was built for, so
+carries the token, exits with `msiexec`'s own exit code when the installer
+fails, and otherwise with the agent's answer (`0`, or `7001` to `7004` as in the
+table above), so Intune reads the result correctly. Add the same four return
+codes as **Failed**. It names the MSI file the kit was built for, so
 package the MSI under that exact name; the agent updates itself afterwards,
 so the packaged version can stay old.
 
@@ -361,6 +373,11 @@ so the packaged version can stay old.
 | Install command | `install.bat` |
 | Uninstall command | `uninstall.cmd` |
 | Detection | The File or the Registry rule above. No detection script. |
+
+`install.bat` leaves a device alone, and exits `0` at once, when the agent there
+is installed, enrolled and at least the kit's version. Every other device is
+installed or upgraded and enrolled. To give such a device a new token or gateway,
+run the install command from **Install kits → Command line** on it instead.
 
 The kit also holds `install.ps1` and `detect.ps1` for fleets that run
 unsigned PowerShell. Under AllSigned they are refused, so the console and
@@ -417,10 +434,11 @@ enrol again.
   enrolled count. A machine that never enrolled is not in the console, so
   check Intune for its install status. `1603`, `1618`, `1605` and "not
   detected" are all visible only in Intune.
-- **An offline machine installs and then enrolls.** The install returns
-  `0` and the agent retries until it can reach the platform, typically
-  within a few minutes of the network returning, including after a reboot
-  while offline.
+- **An offline machine installs and then enrolls.** The agent retries until it
+  can reach the platform, typically within a few minutes of the network
+  returning, including after a reboot while offline. A bare `msiexec` returns
+  `0`. The kit's scripts and the ready-made package return `7004` for such a
+  device with desktop releases after 3.1.0, and `0` with earlier ones.
 - **A bad token or address leaves no row.** The device log shows `401`, an
   unresolvable host, or a `405` for a wrong path. Rerun the install with
   the right values.
@@ -720,17 +738,23 @@ scripts run as SYSTEM before anyone signs in.
   </Step>
   <Step title="Skip devices that already have the agent">
     Startup scripts run at every boot, and reinstalling the same version over
-    a running agent is not harmless. The kit's `install.bat` already starts
-    with this line, so a device that has the agent is skipped:
+    a running agent is not harmless. The kit's `install.bat` first checks the
+    device. It leaves the device alone, and exits `0` at once, only when the
+    agent is installed, is enrolled and is at least the version of the MSI on
+    the share. A device with no agent, an older agent, or an agent that never
+    enrolled is installed or upgraded with the token in `install.bat`, and then
+    enrolls.
 
-    ```text
-    if exist "%ProgramW6432%\Blindsight\BlindsightAgent.exe" exit /b 0
-    ```
-
-    `%ProgramW6432%` is the 64-bit Program Files folder in a 32-bit and a
-    64-bit command shell alike. It also means `install.bat` does not upgrade
-    an installed agent. A newer MSI on the share is skipped, and the agent
-    updates itself.
+    To give an enrolled, up to date device a new token or gateway, run the
+    install command from **Install kits → Command line** on it instead.
+  </Step>
+  <Step title="Open the route out first">
+    After the install, `install.bat` waits up to 120 seconds for the agent to
+    say whether it enrolled. A device that cannot get out to the platform
+    (firewall, proxy, certificate or gateway setting) waits the whole time and
+    exits `7004` with desktop releases after 3.1.0. Until its network allows
+    it, each boot of that device takes up to two minutes longer. Open the
+    route before you link the GPO.
   </Step>
   <Step title="Link the GPO">
     Link it to the OU that holds the computers. They install at the next

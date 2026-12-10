@@ -125,11 +125,21 @@ waits for the agent's answer and adds codes of its own:
 | `7001` | The platform refused the enrollment token: expired, revoked, unknown, or from another workspace. | Mint a new token and rebuild the package. |
 | `7002` | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId`, so the token was refused. | Correct the `WorkspaceId` on the machine, or use a token from that workspace. |
 | `7003` | An upgrade or repair could not apply the new token or workspace ID and kept the old one. | Check the token and workspace ID, then run the upgrade or repair again. |
+| `7004` | The device cannot get out to the platform: a firewall blocks it, a proxy refuses it or asks for a sign-in, it does not trust the certificate it is shown, or the gateway setting is wrong or names an IP address. The agent stays installed, keeps trying, and enrolls by itself once the network allows. | Fix the route out, then let your tool check the device again. |
+
+`7004` comes from desktop releases after 3.1.0. Earlier agents exit `0` for such
+a device, so it reads as installed.
 
 The kit's script waits up to 120 seconds after `msiexec` returns. It exits `7001`
-in about 40 seconds when the token is refused, and exits at once when the device
-was already enrolled. An agent that has not answered in 120 seconds leaves the
-result at `0`. Any other `msiexec` failure passes straight through.
+in about 40 seconds when the token is refused, and does not wait when the device
+was already enrolled. A device that cannot get out waits
+the whole 120 seconds, then exits `7004`. An agent that has not answered in 120
+seconds for any other reason leaves the result at `0`. Any other `msiexec` failure
+passes straight through.
+
+`install.bat` leaves a device alone, and exits `0` at once, when the agent there is
+installed, enrolled and at least the kit's version. To give such a device a new
+token or gateway, run the install command from **Install kits** on it instead.
 
 Desktop 3.0.0 gives you the same answer itself. After `msiexec`
 returns, run:
@@ -140,8 +150,10 @@ returns, run:
 
 It waits up to 120 seconds and exits `7001` when the token was refused, `7002` when
 the workspace pin or the device check refused it, `7003` when an upgrade or repair
-could not apply the new token or workspace ID and kept the old one, and `0` when the
-device enrolled or is still trying.
+could not apply the new token or workspace ID and kept the old one, `7004` when the
+device cannot get out to the platform (desktop releases after 3.1.0), and `0` when
+the device enrolled or is still trying. While the device cannot get out it keeps
+waiting until the end of the wait, then exits `7004`.
 
 **On desktop 2.1.5**, use the kit's `install.bat` (or the `install.cmd` in an Intune
 package the console builds) rather than bare `msiexec`, so that a refused token
@@ -167,7 +179,7 @@ if not "%RC%"=="0" exit /b %RC%
 exit /b %ERRORLEVEL%
 ```
 
-Map `7001`, `7002` and `7003` to **Failed** in your tool. A `msiexec` result of
+Map `7001`, `7002`, `7003` and `7004` to **Failed** in your tool. A `msiexec` result of
 `3010` or `1641` is passed straight through without waiting for the agent's answer,
 which is fine for those two success cases.
 
@@ -344,7 +356,7 @@ each step it takes.
 
 | Tool | What to package | Install | Uninstall | Detection |
 | ---- | --------------- | ------- | --------- | --------- |
-| Intune, Win32 app (`.intunewin`) | The MSI, `enroll.token`, your wrapper or the kit's `install.bat`, and `uninstall.cmd` | The wrapper or `install.bat`, as `SYSTEM` | `uninstall.cmd` | File version or registry key above. Add return codes `7001`, `7002` and `7003` as **Failed**. |
+| Intune, Win32 app (`.intunewin`) | The MSI, `enroll.token`, your wrapper or the kit's `install.bat`, and `uninstall.cmd` | The wrapper or `install.bat`, as `SYSTEM` | `uninstall.cmd` | File version or registry key above. Add return codes `7001`, `7002`, `7003` and `7004` as **Failed**. |
 | Intune, assigned for Blindsight | Nothing: Blindsight builds the app | | | See [Connect Intune](/endpoint/connect-intune). |
 | Configuration Manager | The same folder as an application | The wrapper or `install.bat` | `uninstall.cmd` | File version or registry key above. |
 | Group Policy | A computer startup script running `install.bat`, which skips a machine that already has the agent | `install.bat` | `uninstall.cmd` | |
