@@ -34,9 +34,30 @@ connect and writes the settings and commands for your choice.
 - **Devices use the name, not an address.** Set the gateway address to
   `https://<name>:443` with the name in the certificate. Behind an OpenShift
   passthrough Route this is required: the router picks the Route by the name the device
-  sends when TLS starts, and a connection to a bare address sends none.
+  sends when TLS starts, and a connection to a bare address sends none. When an
+  `https://` gateway address is an IP address, the console and the install kit's
+  `README.txt` warn: "Use the gateway's host name, the one on its certificate, not
+  an IP address." A device's TLS connection to an address fails unless the
+  certificate also lists that address.
 - This applies to whatever certificate the laptops see: the gateway's own, or your load
   balancer's.
+
+## Trust your own authority on the devices
+
+With a certificate from your own authority, each device must trust that authority's
+root before it is pointed at the gateway. Install the root first, then set the
+gateway address.
+
+- **Windows:** put the root in the computer's **Trusted Root Certification
+  Authorities** store, with Group Policy or your MDM, as you do for your other
+  internal roots.
+- **Mac, a fleet:** deliver the root in a certificate payload of a configuration
+  profile from your MDM, to the device. This is the supported way.
+- **Mac, one machine:** open the root's `.cer` file in Keychain Access, add it to the
+  **System** keychain, open it, and set **When using this certificate** to **Always
+  Trust**. macOS asks for an administrator's password to save each change. The
+  one-step `sudo security add-trusted-cert` command does not show that approval, so
+  it fails with a permission error; use Keychain Access instead.
 
 ## Renewal
 

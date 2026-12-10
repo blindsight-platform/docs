@@ -40,6 +40,10 @@ The value is the gateway address, for example `http://gw.example.internal:3128`.
 - `gw.example.internal:3128` without `http://` is read as `http://gw.example.internal:3128`.
 - The host must match the gateway's `GATEWAY_PUBLIC_NAME`, so the console can count
   the device under that gateway.
+- For a gateway with TLS, use `https://<name>:443`, with the host name on the
+  gateway's certificate. Never an IP address: the console warns "Use the gateway's
+  host name, the one on its certificate, not an IP address." See
+  [TLS on port 443](/endpoint/plan/gateway-tls).
 
 The agent reads the setting again every 30 seconds. Setting, changing or removing it
 on a running agent applies to the next call, with no restart.
