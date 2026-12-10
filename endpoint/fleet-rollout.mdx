@@ -579,6 +579,18 @@ plain cmd files. They run where PowerShell is locked down.
   the files. Rules built from the Blindsight publisher plus these ten pairs, with
   no path rule, were enough for an install, an update and an uninstall on a
   machine with App Control enforced.
+
+  Two things to know when you generate the rules:
+
+  - On some Windows builds `New-CIPolicy` on the whole folder stops with "An item
+    with the same key has already been added", because several files share a
+    signer. Generate the rules one file at a time and join them with
+    `Merge-CIPolicy`, or write the policy XML by hand from the table above.
+  - A generated policy can also hold a rule for **Microsoft Windows Hardware
+    Compatibility Publisher**, which comes from a second signature on
+    `WinDivert64.sys`. Delete that rule before you deploy the policy. It allows
+    any third-party code that Microsoft signed for hardware compatibility (WHQL), not
+    only Blindsight's files.
 - **Controlled Folder Access.** Only matters if you add
   `C:\ProgramData\Blindsight` as a protected folder. Then add
   `BlindsightAgent.exe` to the allowed apps, or the install fails with `1603`.
