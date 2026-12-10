@@ -61,8 +61,10 @@ because a kit holds a live enrollment token.
     an MDM job can reuse it without minting another.
   </Step>
   <Step title="(Optional) Restrict the token">
-    Token settings let you cap the number of activations, set an
-    expiry, and limit it to a specific directory group.
+    Token settings let you set an expiry and cap how many devices may
+    enroll with it. A token cannot be limited to a directory group: to
+    pilot with one group, assign the app or script only to that group in
+    your MDM.
   </Step>
 </Steps>
 
@@ -74,7 +76,7 @@ named `BlindsightDLP`.
 ```text
 msiexec /i Blindsight-<version>.msi /qn ^
   CLOUD_BASE=https://api.blindsight.example.com ^
-  ENROLL_TOKEN=antde_xxxxxxxxxxxxxxxxxxxx
+  ENROLL_TOKEN=rsen_xxxxxxxxxxxxxxxxxxxx
 ```
 
 `CLOUD_BASE` and `ENROLL_TOKEN` are the two you need for a first install; the
@@ -216,7 +218,7 @@ command you copy already holds a token.
     leave the page.
 
     ```text
-    msiexec /i Blindsight-<version>.msi CLOUD_BASE="https://api.blindsight.example.com" ENROLL_TOKEN="antde_xxxxxxxxxxxxxxxxxxxx" /qn /norestart
+    msiexec /i Blindsight-<version>.msi CLOUD_BASE="https://api.blindsight.example.com" ENROLL_TOKEN="rsen_xxxxxxxxxxxxxxxxxxxx" /qn /norestart
     ```
 
     This command was validated running as SYSTEM in a 32-bit process, which
@@ -350,9 +352,9 @@ command you copy already holds a token.
 
   <Step title="Assign it to a device group">
     Target **devices**, not users. The install needs no one signed in.
-    For a pilot, scope the assignment to one group and use a token
-    limited to the matching directory group. See the pilot workflow
-    below.
+    For a pilot, scope the assignment to one group, and give the pilot its
+    own kit and token, with a device cap if you want one. See the pilot
+    workflow below.
   </Step>
 </Steps>
 
@@ -963,13 +965,14 @@ a SAML‑only IdP.
 
 <AccordionGroup>
   <Accordion title="Pilot a small group before fleet rollout">
-    1. Create a token in **Endpoint → Devices** restricted to one
-       directory group (`engineering-pilot`).
-    2. Push the agent to that group via your MDM's smart‑group
-       scoping.
+    1. Create a token for the pilot in **Endpoint → Devices**. Cap it
+       at the number of pilot devices if you want a hard limit.
+    2. Push the agent to the pilot group only, with your MDM's group
+       scoping. The token itself is not tied to a group: the scoping is
+       what limits the pilot.
     3. Watch verdicts and tamper events for a week.
-    4. Once you're happy, mint a new token without the group restriction
-       and promote to the whole fleet.
+    4. Once you're happy, mint a new token for the fleet and widen the
+       assignment.
   </Accordion>
 
   <Accordion title="Rotate the enrollment token">

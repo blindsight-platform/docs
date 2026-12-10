@@ -176,14 +176,20 @@ curl -X POST $API_BASE/api/runtime-security/agent/enrollment-tokens \
 {
   "uuid": "…",
   "name": "fleet-2026-q3",
-  "enrollment_token": "antde_xxxxxxxxxxxxxxxxxxxx",
-  "token_prefix": "antde_xxxx",
+  "enrollment_token": "rsen_xxxxxxxxxxxxxxxxxxxx",
+  "token_prefix": "rsen_xxxxxxxxxxxxxxxxxxx",
   "created_at": "2026-08-05T09:12:00Z"
 }
 ```
 
 `enrollment_token` is the only time you see the plaintext. The
-listing route never returns it.
+listing route never returns it. Enrollment tokens start with `rsen_`.
+Tokens minted with the older `antde_` prefix keep working until you revoke them.
+
+Two optional fields limit a token: `expires_in_days` (1 to 365; without it
+the token lives until you revoke it) and `max_devices` (how many devices may
+enroll with it; past that, enrollment is refused with `enrollment_token_full`).
+A token cannot be limited to a directory group.
 
 ## Per‑device actions
 
