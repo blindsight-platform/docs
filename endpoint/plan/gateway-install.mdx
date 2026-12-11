@@ -170,14 +170,14 @@ commands below, `<version>` is the release, for example `1.2.2`.
 
   <Step title="Verify every signed image before you load it">
     You need cosign 2.4 or later (v2). Each check prints a `WARNING` about the
-    transparency log: expected, none is used. The loop stops at the first image that
-    does not verify.
+    transparency log: expected, none is used. The check stops at the first image that
+    does not verify, and fails if the folder is empty or missing.
 
     ```bash
-    ( set -e; for d in image-signatures/*/; do
-        cosign verify --key /etc/pki/blindsight/blindsight-gateway-image-signing.pub \
-          --insecure-ignore-tlog=true -a version=<version> --local-image "$d" > /dev/null
-      done ) && echo "all verified"
+    ( set -e; n=0; for d in image-signatures/*/; do [ -d "$d" ]
+        cosign verify --key /etc/pki/blindsight/blindsight-gateway-image-signing.pub --insecure-ignore-tlog=true \
+          -a version=<version> --local-image "$d" > /dev/null; n=$((n+1))
+      done; [ "$n" -gt 0 ]; echo "$n verified on disk" )
     ```
   </Step>
 
@@ -190,10 +190,10 @@ commands below, `<version>` is the release, for example `1.2.2`.
       cosign load --dir "$d" <your-registry>/blindsight-gateway:<version>
     done
     # Check again in your registry; the signatures are the sha256-<digest>.sig tags
-    for d in image-signatures/*/; do
-      cosign verify --key /etc/pki/blindsight/blindsight-gateway-image-signing.pub --insecure-ignore-tlog=true \
-        -a version=<version> "<your-registry>/blindsight-gateway@sha256:$(basename "$d" | cut -d- -f2)" > /dev/null
-    done
+    ( set -e; n=0; for d in image-signatures/*/; do [ -d "$d" ]
+        cosign verify --key /etc/pki/blindsight/blindsight-gateway-image-signing.pub --insecure-ignore-tlog=true -a version=<version> \
+          "<your-registry>/blindsight-gateway@sha256:$(basename "$d" | cut -d- -f2)" > /dev/null; n=$((n+1))
+      done; [ "$n" -gt 0 ]; echo "$n verified in the registry" )
     skopeo list-tags docker://<your-registry>/blindsight-gateway
     ```
   </Step>
