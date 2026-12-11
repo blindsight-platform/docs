@@ -334,14 +334,15 @@ command you copy already holds a token.
     | `7001` | Failed | Enrolment token refused (expired, revoked or unknown): build a new package |
     | `7002` | Failed | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId` |
     | `7003` | Failed | The new token or workspace could not be applied to the existing install: build a new package |
-    | `7004` | Failed | The device cannot get out to the platform (firewall, proxy, certificate or gateway setting). It keeps trying and enrolls by itself once the network allows |
+    | `7004` | Failed | The device is set to use a gateway and cannot get out to the platform through it (firewall, proxy, certificate or gateway setting). It keeps trying and enrolls by itself once the network allows. Without a gateway such a device exits `0` |
     | `7005` | Failed | No seat for this device: the token's device limit or the workspace's seat limit is reached. Free a seat or raise the limit, then run the install again |
 
     The checklist next to the download lists them. Without them the install
     would read **Installed** on a device that never enrolled. `7001` comes in
     about 40 seconds: revoke the old token and build a new package. `7004` comes
-    after the full 120 seconds, from desktop releases after 3.1.0; earlier
-    agents exit `0` for a device that cannot get out. An agent that is too old
+    after the full 120 seconds, from desktop releases after 3.1.0, and only on
+    a device set to use a gateway; without one, and with earlier agents, a
+    device that cannot get out exits `0`. An agent that is too old
     to say, or one that has not decided in 120 seconds, leaves the result at
     `0` after the full wait, so the install takes up to two minutes longer
     than the installer alone. The kit's `install.bat` returns the same codes.
@@ -441,7 +442,8 @@ enrol again.
   can reach the platform, typically within a few minutes of the network
   returning, including after a reboot while offline. A bare `msiexec` returns
   `0`. The kit's scripts and the ready-made package return `7004` for such a
-  device with desktop releases after 3.1.0, and `0` with earlier ones.
+  device when it is set to use a gateway, with desktop releases after 3.1.0;
+  without a gateway, or with earlier releases, they return `0`.
 - **A bad token or address leaves no row.** The device log shows `401`, an
   unresolvable host, or a `405` for a wrong path. Rerun the install with
   the right values.
@@ -765,9 +767,10 @@ scripts run as SYSTEM before anyone signs in.
   </Step>
   <Step title="Open the route out first">
     After the install, `install.bat` waits up to 120 seconds for the agent to
-    say whether it enrolled. A device that cannot get out to the platform
-    (firewall, proxy, certificate or gateway setting) waits the whole time and
-    exits `7004` with desktop releases after 3.1.0. Until its network allows
+    say whether it enrolled. A device set to use a gateway that cannot get out
+    to the platform through it (firewall, proxy, certificate or gateway
+    setting) waits the whole time and exits `7004` with desktop releases after
+    3.1.0; a device without a gateway exits `0`. Until its network allows
     it, each boot of that device takes up to two minutes longer. Open the
     route before you link the GPO.
   </Step>

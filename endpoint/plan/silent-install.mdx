@@ -125,16 +125,17 @@ waits for the agent's answer and adds codes of its own:
 | `7001` | The platform refused the enrollment token: expired, revoked, unknown, or from another workspace. | Mint a new token and rebuild the package. |
 | `7002` | The machine is pinned to another workspace by `HKLM\SOFTWARE\Blindsight\WorkspaceId`, so the token was refused. | Correct the `WorkspaceId` on the machine, or use a token from that workspace. |
 | `7003` | An upgrade or repair could not apply the new token or workspace ID and kept the old one. | Check the token and workspace ID, then run the upgrade or repair again. |
-| `7004` | The device cannot get out to the platform: a firewall blocks it, a proxy refuses it or asks for a sign-in, it does not trust the certificate it is shown, or the gateway setting is wrong or names an IP address. The agent stays installed, keeps trying, and enrolls by itself once the network allows. | Fix the route out, then let your tool check the device again. |
+| `7004` | The device is set to use an egress gateway and cannot get out to the platform through it: a firewall blocks it, a proxy refuses it or asks for a sign-in, it does not trust the certificate it is shown, or the gateway setting is wrong or names an IP address. The agent stays installed, keeps trying, and enrolls by itself once the network allows. A device with no gateway exits `0` here. | Fix the route out, then let your tool check the device again. |
 | `7005` | No seat for this device: the token's device limit or the workspace's seat limit is reached. | Free a seat (revoke a device you no longer use) or raise the limit, then run the install again. |
 
-`7004` and `7005` come from desktop releases after 3.1.0. Earlier agents exit `0` for a
-device that cannot get out, so it reads as installed; for a full token they exit `7001`,
+`7004` and `7005` come from desktop releases after 3.1.0, and `7004` only on a device set
+to use a gateway: without one, a device that cannot get out still exits `0`, as in
+3.1.0. Earlier agents exit `0` for every device that cannot get out, so it reads as installed; for a full token they exit `7001`,
 and for a seat limit `0`.
 
 The kit's script waits up to 120 seconds after `msiexec` returns. It exits `7001`
 in about 40 seconds when the token is refused, and does not wait when the device
-was already enrolled. A device that cannot get out waits
+was already enrolled. A device set to use a gateway that cannot get out waits
 the whole 120 seconds, then exits `7004`. An agent that has not answered in 120
 seconds for any other reason leaves the result at `0`. Any other `msiexec` failure
 passes straight through.
@@ -152,9 +153,10 @@ returns, run:
 
 It waits up to 120 seconds and exits `7001` when the token was refused, `7002` when
 the workspace pin or the device check refused it, `7003` when an upgrade or repair
-could not apply the new token or workspace ID and kept the old one, `7004` when the
-device cannot get out to the platform (desktop releases after 3.1.0), and `0` when
-the device enrolled or is still trying. While the device cannot get out it keeps
+could not apply the new token or workspace ID and kept the old one, `7004` when a
+device set to use a gateway cannot get out to the platform (desktop releases after
+3.1.0), and `0` when the device enrolled or is still trying, or cannot get out
+without a gateway. While a gateway device cannot get out it keeps
 waiting until the end of the wait, then exits `7004`.
 
 **On desktop 2.1.5**, use the kit's `install.bat` (or the `install.cmd` in an Intune
