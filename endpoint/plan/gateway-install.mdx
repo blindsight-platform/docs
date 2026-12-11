@@ -140,9 +140,10 @@ If your cluster only runs images whose signature it can verify (OpenShift or CRI
 `sigstoreSigned` policy), use the signed images. Blindsight signs them with cosign v2 in
 the legacy format your nodes read: a `sha256-<digest>.sig` tag next to the image, no
 cosign v3 bundle and no OCI referrers. The multi-architecture index and every platform
-image in it are each signed by digest, never by tag, and every signature vouches for the
-name `blindsight.io/blindsight-gateway`. No transparency log is used, so your nodes need no
-internet access to verify. The signing key is held in AWS KMS; only its public key leaves it.
+image in it are each signed by digest, never by tag. Every signature vouches for
+`blindsight.io/blindsight-gateway:<version>` and carries the annotation
+`version=<version>`. No transparency log is used, so your nodes need no internet access
+to verify. The signing key is held in AWS KMS; only its public key leaves it.
 
 <Note>
   Signed images are published from the release that first carries them. Until then the
@@ -150,38 +151,55 @@ internet access to verify. The signing key is held in AWS KMS; only its public k
   checksum list above is the release.
 </Note>
 
-The package then holds `image-signatures/`, one folder per signed digest (`1-<index
-digest>`, then `2-<platform digest>`, ...), and the public key
-`blindsight-gateway-image-signing.pub`. The console shows the same key and its fingerprint
-under **Configurations, Egress gateway, Start it, Signed images**: compare them before you
-trust the key.
+The package then holds `image-signatures/`, one folder per signed digest
+(`platform-<digest>` for each platform image, `index-<digest>` for the index), and the
+public key `blindsight-gateway-image-signing.pub`. The console shows the same key and its
+fingerprint under **Configurations, Egress gateway, Start it, Signed images**. In the
+commands below, `<version>` is the release, for example `1.2.2`.
 
 <Steps>
-  <Step title="Load the signed images into your registry">
-    You need cosign 2.4 or later (v2). Loading keeps the digests and the signature tags.
+  <Step title="Check the key and install it">
+    Compare the output with the fingerprint in the console, then install the key where
+    the nodes and the commands below read it.
 
     ```bash
-    for d in image-signatures/*/; do cosign load --dir "$d" <your-registry>/blindsight-gateway; done
+    openssl pkey -pubin -in blindsight-gateway-image-signing.pub -outform DER | openssl dgst -sha256
+    sudo install -D -m 644 blindsight-gateway-image-signing.pub /etc/pki/blindsight/blindsight-gateway-image-signing.pub
     ```
   </Step>
 
-  <Step title="Verify every digest with the public key alone">
+  <Step title="Verify every signed image before you load it">
+    You need cosign 2.4 or later (v2). Each check prints a `WARNING` about the
+    transparency log: expected, none is used. The loop stops at the first image that
+    does not verify.
+
     ```bash
-    for d in image-signatures/*/; do
-      cosign verify --key blindsight-gateway-image-signing.pub --insecure-ignore-tlog=true \
-        "<your-registry>/blindsight-gateway@sha256:$(basename "$d" | cut -d- -f2)"
+    ( set -e; for d in image-signatures/*/; do
+        cosign verify --key /etc/pki/blindsight/blindsight-gateway-image-signing.pub \
+          --insecure-ignore-tlog=true -a version=<version> --local-image "$d" > /dev/null
+      done ) && echo "all verified"
+    ```
+  </Step>
+
+  <Step title="Load them into your registry">
+    Load the platform images first and the index last, under the release tag. Loading
+    keeps the digests and the signature tags.
+
+    ```bash
+    for d in image-signatures/platform-*/ image-signatures/index-*/; do
+      cosign load --dir "$d" <your-registry>/blindsight-gateway:<version>
     done
-    # The signatures are the sha256-<digest>.sig tags next to the image
+    # Check again in your registry; the signatures are the sha256-<digest>.sig tags
+    for d in image-signatures/*/; do
+      cosign verify --key /etc/pki/blindsight/blindsight-gateway-image-signing.pub --insecure-ignore-tlog=true \
+        -a version=<version> "<your-registry>/blindsight-gateway@sha256:$(basename "$d" | cut -d- -f2)" > /dev/null
+    done
     skopeo list-tags docker://<your-registry>/blindsight-gateway
     ```
-
-    Each digest prints `The signatures were verified against the specified public key`.
   </Step>
 
   <Step title="Enforce it on the nodes">
-    Install the public key on each node, for example at
-    `/etc/pki/blindsight/blindsight-gateway-image-signing.pub`, and merge this entry into
-    `/etc/containers/policy.json`, keeping your own default:
+    Merge this entry into `/etc/containers/policy.json`, keeping your own default:
 
     ```json
     {
@@ -204,19 +222,22 @@ trust the key.
     }
     ```
 
-    Then tell containers/image to read the signature tags, in
-    `/etc/containers/registries.d/blindsight-gateway.yaml`:
+    Then tell containers/image to read the signature tags for that repository, in
+    `/etc/containers/registries.d/blindsight-gateway.yaml`. It is keyed on the
+    repository, the most precise scope, so an existing entry for your registry host
+    neither hides nor clashes with it.
 
     ```yaml
     docker:
-      <your-registry>:
+      <your-registry>/blindsight-gateway:
         use-sigstore-attachments: true
     ```
 
-    On OpenShift, roll both files out with a MachineConfig, or with the cluster image
-    policy your version offers. Reference the image by digest
-    (`<your-registry>/blindsight-gateway@sha256:<index digest>`): a signature vouches for a
-    digest, not a tag.
+    On OpenShift, `policy.json` is managed by the Machine Config Operator: use the
+    cluster image policy your version offers (ClusterImagePolicy or ImagePolicy) with
+    the same key and a remapped identity, rather than overwriting the file. Reference
+    the image by digest (`<your-registry>/blindsight-gateway@sha256:<index digest>`) or
+    by the release tag.
   </Step>
 </Steps>
 
