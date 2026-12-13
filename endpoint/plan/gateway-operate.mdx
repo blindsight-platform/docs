@@ -198,11 +198,15 @@ manifest. Upgrading from 1.2.1 is supported: the new package brings the tool.
     ```
 
     After the first time, run the installed tool instead, which checks the new package
-    against the key it kept: `sudo blindsight-gateway upgrade blindsight-gateway-<version>-package.tar.gz`.
+    against the key it kept: `sudo /usr/local/bin/blindsight-gateway upgrade blindsight-gateway-<version>-package.tar.gz`.
     It refuses a package signed by another key. Only if Blindsight announces a new
     delivery key, pass `--key-fingerprint <new fingerprint> --replace-trusted-key`.
 
-    It asks once before it switches (add `--yes` to skip the question). In order, it:
+    It asks once before it switches. With no terminal to answer on (SSM, Ansible, a
+    pipe) add `--yes`, or it stops with exit code 6 and changes nothing. After the first
+    upgrade, call the tool by its full path, `/usr/local/bin/blindsight-gateway`: sudo's
+    `secure_path` on RHEL leaves out `/usr/local/bin`. A unit from 1.2.1 gets the 1.3.0
+    unit's `Health...` lines, so the health check also works after a rollback. In order, it:
 
     1. checks the package checksum, the package signature, every file against
        `SHA256SUMS`, the image signatures in `image-signatures/` (with OpenSSL; cosign is
@@ -233,7 +237,7 @@ manifest. Upgrading from 1.2.1 is supported: the new package brings the tool.
   </Step>
   <Step title="Check">
     Within a minute the gateway's row in the console shows the new version and
-    **Working**. On the host, `sudo blindsight-gateway status` shows the version, its
+    **Working**. On the host, `sudo /usr/local/bin/blindsight-gateway status` shows the version, its
     health and what the last upgrade did.
   </Step>
 </Steps>
@@ -251,7 +255,8 @@ uses the gateway again on its next call. The tool prints how long the window las
 | One tunnel open at the switch | About 6 seconds (5.8 s measured on the device) |
 
 The old gateway gets 5 seconds to finish open tunnels before it is stopped
-(`--drain-seconds`); a tunnel still open then is closed, and the agent opens a new
+(`--drain-seconds`, 0 to 60; with 25 every tunnel finishes and new connections wait
+about 27 seconds); a tunnel still open then is closed, and the agent opens a new
 one on its next call. With two gateways behind your load balancer or in your PAC file,
 upgrade one host at a time: devices use the other one meanwhile and see no pause.
 
@@ -275,7 +280,7 @@ steps below, using the files in the backup folder it names.
 ### Go back by hand
 
 ```bash
-sudo blindsight-gateway rollback
+sudo /usr/local/bin/blindsight-gateway rollback
 ```
 
 This goes back to the version before the last guided upgrade and checks it. It puts
@@ -285,8 +290,8 @@ in the backup folder. It refuses if the gateway's version was changed by hand si
 that upgrade, and it does not go further back than one upgrade.
 
 If an upgrade was stopped after the switch (the host restarted, the process was
-killed), `sudo blindsight-gateway upgrade` refuses until you run
-`sudo blindsight-gateway rollback`, which finishes the way back from that upgrade's
+killed), `sudo /usr/local/bin/blindsight-gateway upgrade` refuses until you run
+`sudo /usr/local/bin/blindsight-gateway rollback`, which finishes the way back from that upgrade's
 backup.
 
 ### OpenShift
