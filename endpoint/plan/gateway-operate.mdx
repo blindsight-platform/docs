@@ -334,9 +334,8 @@ U systemctl --user restart blindsight-gateway.service
 From 1.3.0 the archive names the image `localhost/blindsight-gateway:<version>`, the name in the unit. If your unit came
 with 1.2.1, copy the five `Health...` lines of the 1.3.0 unit into it (below `ContainerName=`) so the health check also
 works if you go back. The 1.2.1 archive carries only `blindsight-gateway:1.2.1`, which Podman 4.9 and 5 load as
-`docker.io/library/blindsight-gateway:1.2.1`:
-before you go back to it, run `U podman tag docker.io/library/blindsight-gateway:1.2.1 localhost/blindsight-gateway:1.2.1`
-before the restart.
+`docker.io/library/blindsight-gateway:1.2.1`. Before you go back to it, give it the unit's name:
+`U podman tag docker.io/library/blindsight-gateway:1.2.1 localhost/blindsight-gateway:1.2.1`.
 
 **Docker:**
 
