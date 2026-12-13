@@ -144,14 +144,14 @@ your PAC file, so one failure leaves a working path.
 ## Upgrade
 
 When a new version is published, the gateway's row on the **Egress gateway** page says
-it is outdated and, from gateway 1.2.3, shows the exact command to run. The package
+it is outdated and, from gateway 1.3.0, shows the exact command to run. The package
 carries `blindsight-gateway`, a guided upgrade that checks everything first, backs up
 your settings, switches, checks the new version, and goes back to the old one by itself
 if that check fails.
 
 The guided upgrade needs a running gateway installed from Blindsight's files: the
 Podman quadlet (rootless or rootful), the Docker Compose file, or the OpenShift
-manifest. Upgrading from 1.2.2 or earlier is supported: the new package brings the tool.
+manifest. Upgrading from 1.2.1 is supported: the new package brings the tool.
 
 ### What you need
 
@@ -221,14 +221,14 @@ manifest. Upgrading from 1.2.2 or earlier is supported: the new package brings t
     The end of a successful run looks like this:
 
     ```text
-    running now: podman 1.2.2 (registered yes, reporting to Blindsight yes, upstream proxy not used or not reachable, device traffic yes)
-    backup: /var/lib/blindsight-gateway/backups/20261213T212952Z-1.2.2-to-1.2.3
-    image loaded: 1.2.3 (sha256:...), the old image is kept for a rollback
-    switching to 1.2.3
-      1.2.3 answers its health check, registered and reporting as before
+    running now: podman 1.2.1 (registered yes, reporting to Blindsight yes, upstream proxy not used or not reachable, device traffic yes)
+    backup: /var/lib/blindsight-gateway/backups/20261213T224109Z-1.2.1-to-1.3.0
+    image loaded: 1.3.0 (sha256:...), the old image is kept for a rollback
+    switching to 1.3.0
+      1.3.0 answers its health check, registered and reporting as before
       devices pass through it again
       new device connections had no answer for 1.0 s at most (1.0 s in all); devices fail open in that window
-    done: 1.2.3 is healthy (4 s after the switch). To go back: blindsight-gateway rollback
+    done: 1.3.0 is healthy (4 s after the switch). To go back: blindsight-gateway rollback
     ```
   </Step>
   <Step title="Check">
@@ -316,7 +316,7 @@ The backup (Deployment and ConfigMap, never the Secret with the token) goes to
 
 ### Manual steps
 
-Use these for gateways before 1.2.2 that were not installed from Blindsight's files, or
+Use these for a gateway that was not installed from Blindsight's files, or
 when you prefer to upgrade by hand. [Verify](/endpoint/plan/gateway-install#download-and-verify-the-package)
 the new package first. With two copies, upgrade one at a time and check that devices
 still report before you do the second.
@@ -331,7 +331,10 @@ U podman stop --time 5 blindsight-gateway     # optional: 5 s for open tunnels i
 U systemctl --user restart blindsight-gateway.service
 ```
 
-On Podman 4.9, `podman load` may name the image `docker.io/library/blindsight-gateway:<new version>`:
+From 1.3.0 the archive names the image `localhost/blindsight-gateway:<version>`, the name in the unit. If your unit came
+with 1.2.1, copy the five `Health...` lines of the 1.3.0 unit into it (below `ContainerName=`) so the health check also
+works if you go back. The 1.2.1 archive carries only `blindsight-gateway:1.2.1`, which Podman 4.9 and 5 load as
+`docker.io/library/blindsight-gateway:1.2.1`:
 then `U podman tag docker.io/library/blindsight-gateway:<new version> localhost/blindsight-gateway:<new version>`
 before the restart.
 

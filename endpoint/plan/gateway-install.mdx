@@ -146,17 +146,17 @@ image in it are each signed by digest, never by tag. Every signature vouches for
 to verify. The signing key is held in AWS KMS; only its public key leaves it.
 
 <Note>
-  Signed images ship from gateway 1.2.3. Until it is published, the console's **Egress
+  Signed images ship from gateway 1.3.0. Until it is published, the console's **Egress
   gateway** page says they are not published yet, and the signed checksum list above is
   the release.
 </Note>
 
-From 1.2.3 the package holds `image-signatures/`: one folder per signed digest
+From 1.3.0 the package holds `image-signatures/`: one folder per signed digest
 (`platform-<digest>` for each platform image, `index-<digest>` for the index) and the
 public key `image-signatures/blindsight-gateway-image-signing.pub`. Each folder carries
 the image and its signature, so a cluster with no internet access can verify and load
 them from the package alone. In the commands below, `<version>` is the release, for
-example `1.2.3`.
+example `1.3.0`.
 
 ### The image signing key
 
