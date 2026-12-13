@@ -146,25 +146,39 @@ image in it are each signed by digest, never by tag. Every signature vouches for
 to verify. The signing key is held in AWS KMS; only its public key leaves it.
 
 <Note>
-  Signed images are published from the release that first carries them. Until then the
-  console's **Egress gateway** page says they are not published yet, and the signed
-  checksum list above is the release.
+  Signed images ship from gateway 1.2.3. Until it is published, the console's **Egress
+  gateway** page says they are not published yet, and the signed checksum list above is
+  the release.
 </Note>
 
-The package then holds `image-signatures/`, one folder per signed digest
-(`platform-<digest>` for each platform image, `index-<digest>` for the index), and the
-public key `blindsight-gateway-image-signing.pub`. The console shows the same key and its
-fingerprint under **Configurations, Egress gateway, Start it, Signed images**. In the
-commands below, `<version>` is the release, for example `1.2.2`.
+From 1.2.3 the package holds `image-signatures/`: one folder per signed digest
+(`platform-<digest>` for each platform image, `index-<digest>` for the index) and the
+public key `image-signatures/blindsight-gateway-image-signing.pub`. Each folder carries
+the image and its signature, so a cluster with no internet access can verify and load
+them from the package alone. In the commands below, `<version>` is the release, for
+example `1.2.3`.
+
+### The image signing key
+
+The same key is on this page, in the package and in the console (**Configurations,
+Egress gateway, Start it, Signed images**). Check that all three agree before you
+install it.
+
+| | |
+| --- | --- |
+| Key | Held in AWS KMS by Blindsight; only the public key leaves it |
+| Algorithm | ECDSA P-256 (cosign v2 legacy signatures) |
+| Fingerprint (SHA-256 of the key in DER) | Published here with the first signed release |
 
 <Steps>
   <Step title="Check the key and install it">
-    Compare the output with the fingerprint in the console, then install the key where
-    the nodes and the commands below read it.
+    Put the fingerprint from the console (or from the table above) in place of
+    `<fingerprint>`. The key is installed only if it matches.
 
     ```bash
-    openssl pkey -pubin -in blindsight-gateway-image-signing.pub -outform DER | openssl dgst -sha256
-    sudo install -D -m 644 blindsight-gateway-image-signing.pub /etc/pki/blindsight/blindsight-gateway-image-signing.pub
+    FP=<fingerprint>
+    test "$(openssl pkey -pubin -in image-signatures/blindsight-gateway-image-signing.pub -outform DER | openssl dgst -sha256 -r | cut -d' ' -f1)" = "$FP" \
+      && sudo install -D -m 644 image-signatures/blindsight-gateway-image-signing.pub /etc/pki/blindsight/blindsight-gateway-image-signing.pub
     ```
   </Step>
 
